@@ -1,0 +1,116 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+
+@theme {
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-han: 'Songti SC', 'Noto Serif SC', 'Noto Serif CJK SC', 'STSong', serif;
+
+  --color-imperial: #b3141c;
+  --color-imperial-dark: #7d0c12;
+  --color-imperial-deep: #5a080d;
+  --color-gold: #f5c542;
+  --color-gold-soft: #fbe3a0;
+  --color-gold-deep: #b8860b;
+  --color-cream: #fff6e5;
+  --color-paper: #fffbf3;
+  --color-ink: #2b1a14;
+  --color-ink-soft: #6b5048;
+  --color-line: #ecd9bd;
+  --color-win: #137a3a;
+  --color-lose: #c0141d;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    background: var(--color-imperial-deep);
+  }
+
+  body {
+    @apply font-sans text-ink antialiased;
+    min-height: 100dvh;
+    background-color: var(--color-imperial);
+    /* Faint gold coin pattern on lucky red. */
+    background-image:
+      radial-gradient(circle at 25% 25%, rgb(245 197 66 / 0.09) 0 7px, transparent 8px),
+      radial-gradient(circle at 75% 75%, rgb(245 197 66 / 0.06) 0 4px, transparent 5px),
+      linear-gradient(180deg, var(--color-imperial) 0%, var(--color-imperial-dark) 100%);
+    background-size: 56px 56px, 56px 56px, 100% 100%;
+    background-attachment: fixed;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@utility animate-sheet-up {
+  animation: sheet-up 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@utility animate-fade-in {
+  animation: fade-in 160ms ease-out;
+}
+
+@utility animate-pop {
+  animation: pop 260ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

@@ -5,6 +5,7 @@ the banker taps in each round's results, and at the end of the night WhoChng tel
 exactly who pays whom, with a PayNow QR for each payment.
 
 > 🚧 Work in progress. Aiming to be live before Chinese New Year 2027.
+> **Now playable on a single phone** (pass it around the table). Multi-phone rooms are next.
 
 ## Why
 
@@ -33,7 +34,7 @@ to zero**. There is nothing left to drift.
 | Part | Tech |
 |---|---|
 | `packages/core` | Rules engine, ledger and settlement in pure TypeScript, shared by app and server |
-| `apps/web` | React, Vite and Tailwind, as an installable phone web app *(coming)* |
+| `apps/web` | React, Vite and Tailwind, mobile-first |
 | `apps/server` | Cloudflare Workers + Durable Objects, one per room, over WebSockets *(coming)* |
 | Tests | Vitest, plus property-based tests with fast-check that generate thousands of random sessions |
 | CI | GitHub Actions: type check and tests on every push |
@@ -48,9 +49,14 @@ Requires Node 22+ and pnpm.
 
 ```bash
 pnpm install
-pnpm test
+pnpm dev        # app at http://localhost:5173
+pnpm test       # unit + property tests
 pnpm typecheck
+pnpm build
 ```
+
+To try it on your phone, run `pnpm dev --host` and open the network address it prints
+(phone and computer on the same Wi-Fi).
 
 ## Disclaimer
 

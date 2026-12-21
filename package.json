@@ -1,13 +1,15 @@
 {
   "name": "whochng",
   "private": true,
-  "description": "WhoChng? — realtime scoreboard for friendly home games. Join a room, track every round, settle up with PayNow.",
+  "description": "WhoChng? \u2014 realtime scoreboard for friendly home games. Join a room, track every round, settle up with PayNow.",
   "license": "MIT",
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
+    "dev": "pnpm --filter @whochng/web dev",
+    "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   }

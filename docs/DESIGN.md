@@ -54,6 +54,7 @@ WhoChng never touches money. It only tells you who owes whom.
 |---|---|---|---|
 | `16`…`21` | Normal stand total | 1x | Min stand editable; standing under it is an extra rule |
 | `Bust` | Over 21 | — | — |
+| `Normal` | Player's ordinary hand when the exact total can't matter (banker has a special or busts). Saves tapping every total | 1x | — |
 | `Ban Ban` | Two aces (first 2 cards) | 3x | yes, multiplier editable |
 | `Ban Luck` | Ace + 10/J/Q/K (first 2 cards) | 2x | yes, multiplier editable |
 | `777` | Three 7s | 7x | yes, multiplier editable |
@@ -238,8 +239,8 @@ whochng/
 
 | # | Milestone | Done when |
 |---|---|---|
-| M0 | Core engine | Rules, payouts, settlement fully unit-tested |
-| M1 | Single-device mode | Whole game playable on one phone, no server |
+| M0 ✅ | Core engine | Rules, payouts, settlement fully unit-tested |
+| M1 ✅ | Single-device mode | Whole game playable on one phone, no server |
 | M2 | Realtime rooms | Join by code, live sync, reconnect, deploy |
 | M3 | Settlement | Fewest transfers, PayNow QR, share image |
 | M4 | Fun layer | Mascots, reactions, awards, sounds |
