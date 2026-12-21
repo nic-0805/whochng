@@ -73,6 +73,18 @@ describe('validateRound', () => {
     expect(validateRound(round({ bankerHand: { kind: 'run' }, rules: bankerRuns }))).toEqual([]);
   });
 
+  it('accepts a normal hand only when the banker has a special or bust', () => {
+    const entries = [{ playerId: 'marcus', bet: 200, hand: { kind: 'normal' } as const }];
+    expect(validateRound(round({ bankerHand: { kind: 'banLuck' }, entries }))).toEqual([]);
+    expect(validateRound(round({ bankerHand: { kind: 'bust' }, entries }))).toEqual([]);
+    expect(validateRound(round({ entries }))).toEqual([
+      'marcus: needs a total, because the banker has a total',
+    ]);
+    expect(validateRound(round({ bankerHand: { kind: 'normal' } }))).toEqual([
+      'Banker: The banker needs an actual hand',
+    ]);
+  });
+
   it('rejects Five Card 21 unless enabled', () => {
     const problems = validateRound(
       round({ entries: [{ playerId: 'marcus', bet: 200, hand: { kind: 'fiveCard21' } }] }),

@@ -96,6 +96,16 @@ describe('resolveHand: specials pay the winner their multiplier', () => {
   });
 });
 
+describe('resolveHand: normal hands', () => {
+  const normal: Hand = { kind: 'normal' };
+  it('lose to a banker special at its multiplier', () => {
+    expect(resolveHand(normal, banLuck, BET, rules)).toBe(-1000);
+  });
+  it('beat a busted banker 1x', () => {
+    expect(resolveHand(normal, bust, BET, rules)).toBe(500);
+  });
+});
+
 describe('resolveHand: running at 15', () => {
   it('a player who runs neither wins nor loses', () => {
     expect(resolveHand(run, t(20), BET, rules)).toBe(0);

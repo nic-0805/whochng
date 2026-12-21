@@ -6,6 +6,12 @@ import type { BlackjackRules, SpecialKind } from './rules.js';
  */
 export type Hand =
   | { kind: 'total'; total: number }
+  /**
+   * An ordinary hand whose exact total doesn't matter: the banker has a special
+   * or went bust, so the result is the same whatever the player's total was.
+   * Saves the banker tapping a total for every player.
+   */
+  | { kind: 'normal' }
   | { kind: 'bust' }
   | { kind: 'run' }
   | { kind: SpecialKind };
@@ -26,6 +32,7 @@ const RANK: Record<Exclude<Hand['kind'], 'run'>, number> = {
   fiveCard21: 3,
   fiveCard: 2,
   total: 1,
+  normal: 1,
   bust: 0,
 };
 
@@ -37,6 +44,7 @@ export function rankOf(hand: Exclude<Hand, { kind: 'run' }>): number {
 export function multiplierOf(hand: Hand, rules: BlackjackRules): number {
   switch (hand.kind) {
     case 'total':
+    case 'normal':
     case 'bust':
     case 'run':
       return 1;
@@ -55,6 +63,9 @@ export function validateHand(hand: Hand, rules: BlackjackRules, seat: Seat): str
       }
       return null;
     }
+    case 'normal':
+      if (seat === 'banker') return 'The banker needs an actual hand';
+      return null;
     case 'bust':
       return null;
     case 'run':
@@ -69,6 +80,7 @@ export function validateHand(hand: Hand, rules: BlackjackRules, seat: Seat): str
 
 export const HAND_LABELS: Record<Hand['kind'], string> = {
   total: 'Total',
+  normal: 'Normal',
   bust: 'Bust',
   run: 'Run',
   triple7: '777',
@@ -80,6 +92,14 @@ export const HAND_LABELS: Record<Hand['kind'], string> = {
 
 export function describeHand(hand: Hand): string {
   return hand.kind === 'total' ? String(hand.total) : HAND_LABELS[hand.kind];
+}
+
+/**
+ * True when a player's exact total can't change the result against this banker
+ * hand, so a 'normal' hand is enough.
+ */
+export function totalIrrelevantAgainst(bankerHand: Hand): boolean {
+  return bankerHand.kind !== 'total' && bankerHand.kind !== 'normal';
 }
 
 /**

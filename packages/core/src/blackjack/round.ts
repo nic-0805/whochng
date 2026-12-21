@@ -1,6 +1,6 @@
 import type { Cents } from '../money.js';
 import type { PlayerId, Transfer } from '../ledger.js';
-import { validateHand, type Hand } from './hands.js';
+import { totalIrrelevantAgainst, validateHand, type Hand } from './hands.js';
 import { resolveHand } from './resolve.js';
 import type { BlackjackRules } from './rules.js';
 
@@ -47,6 +47,9 @@ export function validateRound(round: BlackjackRound): string[] {
 
     const handProblem = validateHand(entry.hand, rules, 'player');
     if (handProblem) problems.push(`${entry.playerId}: ${handProblem}`);
+    if (entry.hand.kind === 'normal' && !totalIrrelevantAgainst(round.bankerHand)) {
+      problems.push(`${entry.playerId}: needs a total, because the banker has a total`);
+    }
   }
   return problems;
 }

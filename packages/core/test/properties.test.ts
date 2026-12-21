@@ -21,6 +21,7 @@ const hand: fc.Arbitrary<Hand> = fc.oneof(
   fc.integer({ min: 4, max: 21 }).map((total): Hand => ({ kind: 'total', total })),
   fc.constantFrom<Hand>(
     { kind: 'bust' },
+    { kind: 'normal' },
     { kind: 'run' },
     { kind: 'banBan' },
     { kind: 'banLuck' },
