@@ -126,7 +126,7 @@ export function Settle({
 
       <Card className="px-2 py-1">
         <h2 className="px-2 pt-2 font-display text-xl font-extrabold">Final totals</h2>
-        <ol className="divide-y divide-line">
+        <ol aria-label="Final totals" className="divide-y divide-line">
           {ranked.map((p, i) => (
             <li key={p.id} className="flex items-center gap-3 px-2 py-2.5">
               <span className="tabular w-5 text-center font-display font-bold text-ink-soft">{i + 1}</span>

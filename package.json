@@ -12,6 +12,7 @@
     "build": "pnpm -r build",
     "deploy": "pnpm build && pnpm --filter @whochng/server run deploy",
     "test": "pnpm -r test",
+    "e2e": "pnpm --filter @whochng/e2e run e2e",
     "typecheck": "pnpm -r typecheck"
   }
 }

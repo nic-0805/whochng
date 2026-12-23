@@ -1,0 +1,19 @@
+{
+  "name": "@whochng/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plays WhoChng in real browsers, one per phone at the table.",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0",
+    "typescript": "^7.1.2"
+  }
+}

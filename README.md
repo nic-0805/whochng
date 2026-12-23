@@ -44,8 +44,8 @@ to zero**. There is nothing left to drift.
 | `packages/core` | Rounds, ledger and settlement in pure TypeScript, shared by app and server |
 | `apps/web` | React, Vite and Tailwind, mobile-first |
 | `apps/server` | Cloudflare Workers + Durable Objects, one per room, over WebSockets |
-| Tests | Vitest, plus property-based tests with fast-check that play random sessions; the server's tests run inside Cloudflare's own runtime |
-| CI | GitHub Actions: type check, tests and build on every push |
+| Tests | Vitest, plus property-based tests with fast-check that play random sessions; the server's tests run inside Cloudflare's own runtime. Playwright plays whole games on up to four phones at once, including lost signal and scanning the QR codes |
+| CI | GitHub Actions: type check, tests, browser tests and build on every push |
 
 ```mermaid
 flowchart LR
@@ -76,9 +76,14 @@ Requires [Node](https://nodejs.org) 22+ and pnpm (`npm install -g pnpm`).
 pnpm install
 pnpm dev        # app at http://localhost:5173, with the room server beside it
 pnpm test       # unit, property and server tests
+pnpm e2e        # plays the built app in a browser, one per phone
 pnpm typecheck
 pnpm build
 ```
+
+Before the first `pnpm e2e`, download its browser with
+`pnpm --filter @whochng/e2e exec playwright install chromium`. If the room server is already running,
+the tests use it with the app as last built, so run `pnpm build` first.
 
 To try it on your phones, open the network address `pnpm dev` prints (phones and computer on the
 same Wi-Fi).

@@ -251,7 +251,7 @@ function BankerCard({ game, banker, actions }: { game: Game; banker: Player; act
 
 function Headline({ player, total, label }: { player: Player; total: number; label: string }) {
   return (
-    <div className="mb-3 grid justify-items-center gap-1 pt-1 text-center">
+    <div role="group" aria-label="Your total" className="mb-3 grid justify-items-center gap-1 pt-1 text-center">
       <Avatar mascot={player.mascot} size="xl" ring={false} />
       <p className="mt-1 max-w-full truncate font-semibold text-ink-soft">{label}</p>
       <Money cents={total} signed className="text-6xl leading-none font-extrabold" />
