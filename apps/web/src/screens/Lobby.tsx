@@ -122,7 +122,7 @@ function PlayerTile({
 }) {
   return (
     <li
-      className="inked blob flex min-w-0 flex-col items-center px-1 pt-2 pb-1.5 text-center"
+      className="animate-pop inked blob flex min-w-0 flex-col items-center px-1 pt-2 pb-1.5 text-center"
       style={{ backgroundColor: characterFor(player.mascot).color }}
     >
       <CharacterArt mascot={player.mascot} className={cx('h-22', !online && 'opacity-40')} />

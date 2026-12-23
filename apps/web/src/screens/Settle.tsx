@@ -12,7 +12,7 @@ import {
   type Transfer,
 } from '@whochng/core';
 import { PayNowForm, PayNowQr } from '../PayNow';
-import { CharacterArt, characterFor, moodFor } from '../characters';
+import { CharacterArt, LiveCharacter, characterFor, moodFor } from '../characters';
 import type { Game } from '../lib/game';
 import { resultsImage, shareImage } from '../lib/images';
 import { useImage } from '../lib/useImage';
@@ -75,7 +75,7 @@ export function Settle({
         <h2 className="mb-3 rotate-[-1.5deg] font-display text-4xl leading-none">Who pays whom</h2>
         {payments.length === 0 ? (
           <Card className="grid justify-items-center text-center">
-            <CharacterArt mascot="koi" pose={hasResults(session) ? 'win' : 'normal'} className="h-32" />
+            <LiveCharacter mascot="koi" pose={hasResults(session) ? 'win' : 'normal'} className="h-32" />
             <p className="mt-2 font-bold">
               {hasResults(session) ? 'Everyone is even. Huat ah!' : 'Play a round first.'}
             </p>

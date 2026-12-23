@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Session } from '@whochng/core';
-import { CharacterArt } from '../characters';
+import { LiveCharacter } from '../characters';
 import { usePageColor } from '../lib/usePageColor';
 import { Avatar, Button, ConfirmSheet, Screen } from '../ui';
 
@@ -90,11 +90,11 @@ function Crowd() {
         </span>
       </h1>
       <div aria-hidden className="relative h-[calc(var(--cat)*1.133)] w-[min(100vw,26rem)]">
-        <CharacterArt mascot="uncle" pose="win" className="absolute bottom-[calc(var(--cat)*0.62)] left-2 w-[27%]" />
-        <CharacterArt mascot="cracker" className="absolute right-2 bottom-[calc(var(--cat)*0.62)] w-[27%]" />
-        <CharacterArt mascot="cat" pose="long" className="absolute inset-x-0 bottom-0 z-1 mx-auto w-(--cat)" />
-        <CharacterArt mascot="auntie" className="absolute bottom-0 left-1 z-2 w-[31%]" />
-        <CharacterArt mascot="goat" className="absolute right-1 bottom-0 z-2 w-[31%]" />
+        <LiveCharacter mascot="uncle" pose="win" className="absolute bottom-[calc(var(--cat)*0.62)] left-2 w-[27%]" />
+        <LiveCharacter mascot="cracker" className="absolute right-2 bottom-[calc(var(--cat)*0.62)] w-[27%]" />
+        <LiveCharacter mascot="cat" pose="long" className="absolute inset-x-0 bottom-0 z-1 mx-auto w-(--cat)" />
+        <LiveCharacter mascot="auntie" className="absolute bottom-0 left-1 z-2 w-[31%]" />
+        <LiveCharacter mascot="goat" className="absolute right-1 bottom-0 z-2 w-[31%]" />
       </div>
     </div>
   );

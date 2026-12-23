@@ -11,7 +11,7 @@ import {
   type SessionAction,
 } from '@whochng/core';
 import { ResultSheet, type ResultTarget } from '../ResultSheet';
-import { CharacterArt, moodFor } from '../characters';
+import { LiveCharacter, moodFor } from '../characters';
 import type { Game } from '../lib/game';
 import { Avatar, Card, ConfirmSheet, Money, Tag, TextButton } from '../ui';
 
@@ -29,7 +29,7 @@ export function History({ game, onError }: { game: Game; onError: (message: stri
   if (session.rounds.length === 0) {
     return (
       <div className="grid flex-1 content-center justify-items-center text-center">
-        <CharacterArt mascot="back" className="h-44" />
+        <LiveCharacter mascot="back" className="h-44" />
         <p className="mt-3 font-display text-3xl leading-none">No rounds yet</p>
         <p className="mt-2 max-w-64">A round shows up here once everyone's result is in.</p>
       </div>

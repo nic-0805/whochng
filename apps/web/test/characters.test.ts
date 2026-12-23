@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS, characterFor, randomFreeCharacter } from '../src/characters';
 import { ART } from '../src/characters/art';
@@ -22,6 +23,17 @@ describe('characters', () => {
         const svg = wobble(ART[id](pose));
         expect(svg, `${id} ${pose}`).not.toMatch(/NaN|undefined|null|Infinity|false|\[object/);
         expect(svg.match(/<g/g)?.length ?? 0, `${id} ${pose}`).toBe(svg.match(/<\/g>/g)?.length ?? 0);
+      }
+    }
+  });
+
+  it('always have something that moves, with a movement that exists', () => {
+    const css = readFileSync(new URL('../src/characters/motion.css', import.meta.url), 'utf8');
+    for (const { id } of CHARACTERS) {
+      for (const pose of ['normal', 'win', 'lose'] as const) {
+        const habits = [...ART[id](pose).matchAll(/class="(does-\w+)"/g)].map((m) => m[1]!);
+        expect(habits.filter((habit) => habit !== 'does-blink').length, `${id} ${pose}`).toBeGreaterThan(0);
+        for (const habit of habits) expect(css).toContain(`.${habit} {`);
       }
     }
   });

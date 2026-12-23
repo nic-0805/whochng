@@ -1,0 +1,394 @@
+/*
+ * How characters move. Only ever moving, turning, scaling and fading, which phones do cheaply.
+ *
+ * Habits run in a few coarse steps instead of smoothly. That looks more like a flip book, and it means
+ * the drawing is only redrawn about ten times a second.
+ */
+
+/* ---- The whole character: breathing, and reacting to a result ---- */
+
+.alive,
+.reacts {
+  transform-origin: 50% 95%;
+}
+
+.reacts {
+  animation: var(--reaction);
+}
+
+/* Breathing starts once the reaction is over. */
+.alive {
+  animation:
+    var(--reaction, none),
+    var(--breath, breathe 1.7s) ease-in-out var(--wait, 0s) infinite alternate;
+}
+
+.alive-win {
+  --breath: bounce 0.55s;
+}
+
+.alive-lose {
+  --breath: sigh 2.6s;
+}
+
+.reacts-win {
+  --reaction: jump 0.95s;
+  --wait: 0.95s;
+}
+
+.reacts-lose {
+  --reaction: splat 0.95s;
+  --wait: 0.95s;
+}
+
+.reacts-normal,
+.reacts-long {
+  --reaction: shrug 0.6s;
+  --wait: 0.6s;
+}
+
+@keyframes breathe {
+  to {
+    transform: scale(1.02, 0.975);
+  }
+}
+
+@keyframes bounce {
+  to {
+    transform: translateY(-1.5%) scale(0.985, 1.02);
+  }
+}
+
+@keyframes sigh {
+  to {
+    transform: scale(1.03, 0.95);
+  }
+}
+
+/* --jump is how high, for places with less room above. */
+@keyframes jump {
+  0% {
+    transform: scale(1.2, 0.72);
+  }
+  28% {
+    transform: translateY(calc(-1 * var(--jump, 24%))) rotate(-7deg) scale(0.9, 1.14);
+  }
+  48% {
+    transform: scale(1.18, 0.8);
+  }
+  64% {
+    transform: translateY(calc(-0.5 * var(--jump, 24%))) rotate(5deg) scale(0.95, 1.07);
+  }
+  80% {
+    transform: scale(1.09, 0.91);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes splat {
+  0% {
+    transform: translateY(calc(-0.4 * var(--jump, 24%))) scale(0.92, 1.12);
+  }
+  24% {
+    transform: scale(1.32, 0.52);
+  }
+  42% {
+    transform: scale(1.24, 0.6);
+  }
+  60% {
+    transform: rotate(-5deg) scale(0.95, 1.07);
+  }
+  78% {
+    transform: rotate(4deg) scale(1.04, 0.96);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes shrug {
+  20%,
+  60% {
+    transform: rotate(-5deg);
+  }
+  40%,
+  80% {
+    transform: rotate(5deg);
+  }
+}
+
+/* ---- Parts with a habit, see move() in draw.ts ---- */
+
+.alive .does-waving {
+  animation: swing 0.55s steps(5, jump-none) infinite alternate;
+}
+
+.alive .does-wag {
+  animation: swing 0.9s steps(4, jump-none) infinite alternate;
+}
+
+.alive .does-chew {
+  animation: swing 0.3s steps(3, jump-none) infinite alternate;
+}
+
+.alive .does-pump {
+  --by: 5deg;
+  animation: swing 0.45s steps(4, jump-none) infinite alternate;
+}
+
+.alive .does-wave {
+  animation: wave 4s steps(3) var(--late, 0s) infinite;
+}
+
+.alive .does-twitch {
+  animation: twitch 3s steps(2) infinite;
+}
+
+.alive .does-bob {
+  animation: bob 0.35s steps(3, jump-none) infinite alternate;
+}
+
+.alive .does-gulp {
+  animation: gulp 2.4s steps(3) infinite;
+}
+
+.alive .does-jiggle {
+  animation: jiggle 0.8s steps(4, jump-none) infinite alternate;
+}
+
+.alive .does-shake {
+  animation: shake 0.32s steps(1) infinite;
+}
+
+.alive .does-burst {
+  animation: burst 0.5s steps(2, jump-none) infinite alternate;
+}
+
+.alive .does-smoke {
+  animation: smoke 2.4s steps(20) infinite;
+}
+
+.alive .does-float {
+  animation: float 2.2s steps(18) infinite;
+}
+
+.alive .does-drip {
+  animation: drip 2.4s steps(5) infinite;
+}
+
+.alive .does-twinkle {
+  animation: twinkle 0.7s steps(4, jump-none) infinite alternate;
+}
+
+.alive .does-flutter {
+  animation: flutter 3.4s steps(6) infinite;
+}
+
+.alive .does-flap {
+  animation: flap 0.2s steps(2, jump-none) infinite alternate;
+}
+
+.alive .does-blink {
+  animation: blink 3.7s steps(1) var(--late, 0s) infinite;
+}
+
+@keyframes swing {
+  from {
+    transform: rotate(calc(-1 * var(--by, 6deg)));
+  }
+  to {
+    transform: rotate(var(--by, 6deg));
+  }
+}
+
+@keyframes wave {
+  0%,
+  42%,
+  100% {
+    transform: none;
+  }
+  6%,
+  18%,
+  30% {
+    transform: rotate(var(--by, 6deg));
+  }
+  12%,
+  24%,
+  36% {
+    transform: rotate(calc(-1 * var(--by, 6deg)));
+  }
+}
+
+@keyframes twitch {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  75%,
+  85% {
+    transform: rotate(var(--by, 5deg));
+  }
+  80%,
+  90% {
+    transform: rotate(calc(-1 * var(--by, 5deg)));
+  }
+}
+
+@keyframes bob {
+  from {
+    transform: translateY(4px);
+  }
+  to {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes gulp {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  70%,
+  90% {
+    transform: scale(0.8, 1.12);
+  }
+  80% {
+    transform: scale(1.08, 0.9);
+  }
+}
+
+@keyframes jiggle {
+  from {
+    transform: scale(1.015, 0.985) rotate(-0.8deg);
+  }
+  to {
+    transform: scale(0.985, 1.02) rotate(0.8deg);
+  }
+}
+
+@keyframes shake {
+  0% {
+    transform: translate(1.5px, 1px);
+  }
+  25% {
+    transform: translate(-2px, 0);
+  }
+  50% {
+    transform: translate(1px, -1.5px);
+  }
+  75% {
+    transform: translate(-1px, 1.5px);
+  }
+}
+
+@keyframes burst {
+  from {
+    transform: scale(0.94) rotate(-3deg);
+  }
+  to {
+    transform: scale(1.06) rotate(3deg);
+  }
+}
+
+@keyframes smoke {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(6px, -18px);
+    opacity: 0;
+  }
+}
+
+@keyframes float {
+  from {
+    transform: translateY(14px) scale(0.5);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(5px, -26px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes drip {
+  0% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  20%,
+  60% {
+    transform: none;
+    opacity: 1;
+  }
+  90% {
+    transform: translateY(34px);
+    opacity: 1;
+  }
+  91%,
+  100% {
+    transform: translateY(34px);
+    opacity: 0;
+  }
+}
+
+@keyframes twinkle {
+  from {
+    transform: scale(0.55) rotate(-20deg);
+  }
+  to {
+    transform: scale(1.15) rotate(20deg);
+  }
+}
+
+@keyframes flutter {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(-10px, -14px) rotate(-14deg);
+  }
+  50% {
+    transform: translate(6px, -22px) rotate(8deg);
+  }
+  75% {
+    transform: translate(13px, -6px) rotate(16deg);
+  }
+}
+
+@keyframes flap {
+  to {
+    transform: scaleX(0.45);
+  }
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  95% {
+    opacity: 1;
+  }
+}
+
+/* For people who asked their phone for less movement: the drawings alone. */
+@media (prefers-reduced-motion: reduce) {
+  .alive,
+  .alive *,
+  .reacts {
+    animation: none !important;
+  }
+}

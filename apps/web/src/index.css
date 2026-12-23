@@ -2,6 +2,7 @@
 @import '@fontsource/bagel-fat-one/latin-400.css';
 @import '@fontsource/balsamiq-sans/latin-400.css';
 @import '@fontsource/balsamiq-sans/latin-700.css';
+@import './characters/motion.css';
 
 /* Small phones, with the browser's own bars taking up space too. */
 @custom-variant short (@media (max-height: 600px));
@@ -159,6 +160,25 @@
   animation: fade-in 160ms ease-out;
 }
 
+@keyframes bump {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.22) rotate(3deg);
+  }
+  65% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@utility animate-bump {
+  animation: bump 420ms ease-out;
+}
+
 @utility animate-pop {
   animation: pop 260ms ease-out;
 }
@@ -168,6 +188,7 @@
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
 }

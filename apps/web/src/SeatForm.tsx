@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MAX_NAME_LENGTH } from '@whochng/core';
-import { CHARACTERS, CharacterArt, characterFor, randomFreeCharacter } from './characters';
+import { CHARACTERS, CharacterArt, LiveCharacter, characterFor, randomFreeCharacter } from './characters';
 import { usePageColor } from './lib/usePageColor';
 import { Button, cx, inputLook } from './ui';
 
@@ -23,7 +23,7 @@ export function SeatForm(props: SeatFormProps) {
     <form onSubmit={seat.submit}>
       <div className="mb-3 flex items-center gap-3">
         <div className="inked blob w-28 shrink-0 p-1.5" style={{ backgroundColor: character.color }}>
-          <CharacterArt mascot={seat.mascot} className="overflow-visible" />
+          <LiveCharacter mascot={seat.mascot} />
         </div>
         <div>
           <p className="font-display text-2xl leading-none">{character.name}</p>
@@ -44,10 +44,10 @@ export function SeatPage(props: SeatFormProps) {
   return (
     <form onSubmit={seat.submit} className="flex flex-1 flex-col pb-4">
       <div className="grid flex-1 content-center justify-items-center text-center">
-        <CharacterArt
+        <LiveCharacter
           key={seat.mascot}
           mascot={seat.mascot}
-          className="animate-pop h-[clamp(8rem,calc(100dvh-26rem),19rem)] overflow-visible"
+          className="h-[clamp(8rem,calc(100dvh-26rem),19rem)] [--reaction:pop_0.26s_ease-out] [--wait:0.26s]"
         />
         <p className="mt-2 font-display text-3xl leading-none">{character.name}</p>
         <p className="mt-1.5 min-h-6 max-w-xs">{character.line}</p>

@@ -1,4 +1,4 @@
-import { useEffect, useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { formatCents, type Cents } from '@whochng/core';
 import { CharacterArt, characterFor, type Mood } from './characters';
 
@@ -59,11 +59,14 @@ export function BigTotal({ cents, max }: { cents: Cents; /** The size of a short
   const text = formatCents(cents, { signed: true });
   // With its outline, a letter is about two thirds as wide as it is tall.
   const width = text.length * 0.66;
+  const [first] = useState(text);
   return (
     <span
+      key={text}
       data-text={text}
       className={cx(
         'outlined font-display leading-none whitespace-nowrap',
+        text !== first && 'animate-bump',
         cents === 0 ? 'text-cream' : cents > 0 ? 'text-win' : 'text-lose',
       )}
       style={{ fontSize: `min(${max}rem, 14dvh, ${100 / width}cqw)` }}
@@ -324,7 +327,11 @@ export function Card({ className, children }: { className?: string; children: Re
 
 /** The space every screen lives in: a phone's width, even on a big screen. */
 export function Screen({ className, children }: { className?: string; children: ReactNode }) {
-  return <main className={cx('safe-top mx-auto flex min-h-dvh max-w-md flex-col px-4', className)}>{children}</main>;
+  return (
+    <main className={cx('safe-top mx-auto flex min-h-dvh max-w-md flex-col overflow-x-clip px-4', className)}>
+      {children}
+    </main>
+  );
 }
 
 export function ScreenHeader({ title, onBack }: { title: string; onBack: () => void }) {

@@ -21,6 +21,8 @@ export default defineConfig({
     deviceScaleFactor: 2,
     baseURL: URL,
     actionTimeout: 5_000,
+    // Most tests are about the game, and run faster when nothing moves. movement.spec.ts turns it on.
+    contextOptions: { reducedMotion: 'reduce' },
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },

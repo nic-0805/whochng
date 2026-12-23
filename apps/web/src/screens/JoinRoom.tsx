@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ROOM_CODE_LENGTH, normalizeRoomCode, type RoomPreview } from '@whochng/core';
 import { SeatPage } from '../SeatForm';
-import { CharacterArt } from '../characters';
+import { LiveCharacter } from '../characters';
 import { createRoom, findRoom, joinRoom } from '../lib/rooms';
 import { usePageColor } from '../lib/usePageColor';
 import { Button, Card, Screen, ScreenHeader, cx, inputLook } from '../ui';
@@ -93,7 +93,7 @@ function EnterCode({ onCode }: { onCode: (code: string) => void }) {
         Next
       </Button>
       <div className="grid flex-1 content-center justify-items-center">
-        <CharacterArt mascot="back" className="h-52" />
+        <LiveCharacter mascot="back" className="h-52" />
       </div>
     </form>
   );

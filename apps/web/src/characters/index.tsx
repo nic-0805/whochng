@@ -4,6 +4,7 @@
  * They're drawn in code, so they stay sharp at any size, weigh next to nothing, and can pull a
  * different face for every result. The rest of the app calls a player's choice their "mascot".
  */
+import { useState, type CSSProperties } from 'react';
 import type { Cents } from '@whochng/core';
 import { ART, type Pose } from './art';
 import { INK } from './draw';
@@ -165,11 +166,13 @@ export function CharacterArt({
   pose = 'normal',
   faceOnly = false,
   className,
+  style,
 }: {
   mascot: string;
   pose?: Pose;
   faceOnly?: boolean;
   className?: string;
+  style?: CSSProperties;
 }) {
   const character = characterFor(mascot);
   return (
@@ -179,11 +182,49 @@ export function CharacterArt({
       aria-label={character.name}
       className={className}
       // Some lie down, wave or fall over the edge of their canvas.
-      style={faceOnly ? undefined : { overflow: 'visible' }}
+      style={faceOnly ? style : { overflow: 'visible', ...style }}
       // Our own drawings, never anything a person typed.
       dangerouslySetInnerHTML={{ __html: drawing(character.id, pose) }}
     />
   );
+}
+
+/**
+ * A character who moves: small habits all the time, and a jump or a splat whenever `moment` changes.
+ * For the big ones. Smaller ones only react, see useReaction.
+ */
+export function LiveCharacter({
+  mascot,
+  pose = 'normal',
+  moment = '',
+  className = '',
+}: {
+  mascot: string;
+  pose?: Pose;
+  moment?: string;
+  className?: string;
+}) {
+  const reaction = useReaction(moment, pose);
+  // Everyone blinks at their own time.
+  const offset = CHARACTERS.indexOf(characterFor(mascot)) * 0.7;
+  return (
+    <CharacterArt
+      key={reaction.key}
+      mascot={mascot}
+      pose={pose}
+      className={`alive alive-${pose} ${reaction.className} ${className}`}
+      style={{ '--late': `-${offset}s` } as CSSProperties}
+    />
+  );
+}
+
+/**
+ * Makes whatever gets this key and class name react once to each new moment. Nothing happens for the
+ * moment that was already there when it came on the screen.
+ */
+export function useReaction(moment: string, pose: Pose): { key: string; className: string } {
+  const [first] = useState(moment);
+  return { key: moment, className: moment === first ? '' : `reacts reacts-${pose}` };
 }
 
 /** Room around a picture for whatever sticks out, and where the ground is, from 0 to 1. */

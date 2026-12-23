@@ -1,12 +1,27 @@
 import { bankerAmount, entryAmount, type PlayerId, type Round, type Session } from '@whochng/core';
 import { moodFor, type Mood } from '../characters';
 
+export interface Feeling {
+  mood: Mood;
+  /** Changes when something happened to them: a new result, or an old one that turned out different. */
+  moment: string;
+}
+
 /** How someone looks right now: this round's result if they have one, or still sulking about the last one. */
-export function moodOf(session: Session, playerId: PlayerId): Mood {
+export function feelingOf(session: Session, playerId: PlayerId): Feeling {
   const { open, bankerId, rounds } = session;
-  const now = open.entries.length > 0 && bankerId ? resultIn({ bankerId, entries: open.entries }, playerId) : undefined;
+  if (open.entries.length > 0 && bankerId) {
+    const now = resultIn({ bankerId, entries: open.entries }, playerId);
+    if (now !== undefined) return feeling(open.id, now);
+  }
+  // The open round's id becomes the recorded round's, so a round ending is not a new moment.
   const last = rounds.at(-1);
-  return moodFor(now ?? (last && resultIn(last.round, playerId)));
+  return feeling(last?.id, last && resultIn(last.round, playerId));
+}
+
+function feeling(roundId: string | undefined, amount: number | undefined): Feeling {
+  const mood = moodFor(amount);
+  return { mood, moment: roundId === undefined || amount === undefined ? '' : `${roundId} ${mood}` };
 }
 
 /** undefined if they weren't in it. */

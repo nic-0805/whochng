@@ -17,9 +17,9 @@ import {
 } from '@whochng/core';
 import { ResultSheet, type ResultTarget } from '../ResultSheet';
 import { BetChip, BetSheet, ResultPad, resultLabel, useJustFinished } from '../game-ui';
-import { CharacterArt, characterFor } from '../characters';
+import { CharacterArt, LiveCharacter, characterFor, useReaction } from '../characters';
 import type { Game } from '../lib/game';
-import { moodOf } from '../lib/mood';
+import { feelingOf } from '../lib/mood';
 import { Avatar, BigTotal, Button, Money, Sheet, Tag, TextButton, cx } from '../ui';
 
 interface Actions {
@@ -144,7 +144,8 @@ function PlayerTable({ game, me, disabled, actions, onHelp }: Parts & { me: Play
 
   return (
     <div className="flex flex-1 flex-col">
-      <ul className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-3 pt-1 pb-2 short:pt-0 short:pb-0">
+      {/* In front of a certain long arm. */}
+      <ul className="no-scrollbar relative z-1 -mx-4 flex gap-2.5 overflow-x-auto px-3 pt-1 pb-2 short:pt-0 short:pb-0">
         {others.map((p) => (
           <Seat key={p.id} game={game} player={p} disabled={disabled} actions={actions} />
         ))}
@@ -268,11 +269,13 @@ function progress(session: Session): string | null {
 
 /** The banker next to their total, so there's room for everyone else underneath. */
 function BankerHead({ session, banker, mine = false }: { session: Session; banker: Player; mine?: boolean }) {
+  const { mood, moment } = feelingOf(session, banker.id);
   return (
     <div className="flex items-end gap-4">
-      <CharacterArt
+      <LiveCharacter
         mascot={banker.mascot}
-        pose={moodOf(session, banker.id)}
+        pose={mood}
+        moment={moment}
         className="h-[clamp(8rem,22dvh,12rem)] shrink-0"
       />
       <div className="@container min-w-0 flex-1 pb-2">
@@ -302,7 +305,7 @@ function Hero({
   left: ReactNode;
   right: ReactNode;
 }) {
-  const mood = moodOf(session, player.id);
+  const { mood, moment } = feelingOf(session, player.id);
   // The long arm comes up behind the number and waves over it.
   const pose = mood === 'normal' && characterFor(player.mascot).id === 'cat' ? 'long' : mood;
   return (
@@ -312,9 +315,10 @@ function Hero({
       </div>
       {/* As big as the space that's left, so the buttons below never need scrolling. */}
       <div className="relative max-h-76 min-h-22 w-full flex-1 short:min-h-18">
-        <CharacterArt
+        <LiveCharacter
           mascot={player.mascot}
           pose={pose}
+          moment={moment}
           className={cx('absolute inset-0 size-full', !left && 'max-[359px]:w-2/3')}
         />
         <div className="absolute bottom-3 left-0">{left}</div>
@@ -329,10 +333,13 @@ function usePlace({ game, player, actions }: Omit<Parts, 'disabled'> & { player:
   const { session, access, room } = game;
   const isBanker = player.id === session.bankerId;
   const canRun = canRunRounds(access);
+  const { mood, moment } = feelingOf(session, player.id);
   return {
     isBanker,
     entry: session.open.entries.find((e) => e.playerId === player.id),
-    mood: moodOf(session, player.id),
+    mood,
+    /** Put these on their picture to have it react. */
+    reaction: useReaction(moment, mood),
     total: sessionBalances(session).get(player.id) ?? 0,
     offline: room !== null && !room.online.includes(player.id),
     /** Enter their result for them. */
@@ -378,7 +385,10 @@ function Seat({ disabled, ...rest }: Parts & { player: Player }) {
   const place = usePlace(rest);
   const inside = (
     <>
-      <span className={cx((player.sittingOut || place.offline) && 'opacity-50')}>
+      <span
+        key={place.reaction.key}
+        className={cx('[--jump:10%]', place.reaction.className, (player.sittingOut || place.offline) && 'opacity-50')}
+      >
         <Avatar mascot={player.mascot} mood={place.mood} banker={place.isBanker} />
       </span>
       <span className="mt-1.5 max-w-20 truncate text-sm leading-tight font-bold">{player.name}</span>
@@ -419,7 +429,12 @@ function Tile({ disabled, ...rest }: Parts & { player: Player }) {
         <CharacterArt
           mascot={player.mascot}
           pose={place.mood}
-          className={cx('h-18', (player.sittingOut || place.offline) && 'opacity-40')}
+          key={place.reaction.key}
+          className={cx(
+            'h-18 [--jump:10%]',
+            place.reaction.className,
+            (player.sittingOut || place.offline) && 'opacity-40',
+          )}
         />
         <span className="mt-1 w-full truncate text-sm leading-tight font-bold">{player.name}</span>
         <Money
@@ -472,7 +487,8 @@ function SharedRow({ disabled, ...rest }: Parts & { player: Player }) {
         <CharacterArt
           mascot={player.mascot}
           pose={place.mood}
-          className={cx('h-17 shrink-0', player.sittingOut && 'opacity-40')}
+          key={place.reaction.key}
+          className={cx('h-17 shrink-0', place.reaction.className, player.sittingOut && 'opacity-40')}
         />
         <div className="min-w-0 flex-1">
           <p className="truncate font-display text-xl leading-tight">{player.name}</p>

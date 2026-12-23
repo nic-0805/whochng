@@ -16,13 +16,53 @@ export function at(x: number, y: number, inner: string, { turn = 0, scale = 1 } 
   return `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${scale})">${inner}</g>`;
 }
 
+/** What a part can do by itself. The movements are in motion.css. */
+export type Habit =
+  | 'waving' // never stops
+  | 'wave'
+  | 'wag'
+  | 'bob'
+  | 'pump'
+  | 'chew'
+  | 'gulp'
+  | 'twitch'
+  | 'jiggle'
+  | 'shake'
+  | 'burst'
+  | 'smoke'
+  | 'float'
+  | 'drip'
+  | 'twinkle'
+  | 'flutter'
+  | 'flap';
+
+/**
+ * A part with a habit, for characters big enough to see it. `x` and `y` are the point it turns around,
+ * `by` is how far in degrees, and `late` keeps two of the same from moving in step.
+ */
+export function move(habit: Habit, x: number, y: number, inner: string, { by = 0, late = 0 } = {}): string {
+  const style = `transform-origin:${x}px ${y}px${by ? `;--by:${by}deg` : ''}${late ? `;animation-delay:-${late}s` : ''}`;
+  return `<g class="does-${habit}" style="${style}">${inner}</g>`;
+}
+
+/** Somewhere in the first three seconds, always the same for the same place. */
+const lateness = (x: number, y: number) => (Math.abs(x * 7 + y * 13) % 30) / 10;
+
+/** A shut eyelid, only seen for a moment now and then. */
+export function blink(x: number, y: number, rx: number, ry: number, skin: string): string {
+  const lid = `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${skin}"/>`;
+  const lash = p(`M${x - rx} ${y + 2} q${rx} ${ry * 0.6} ${2 * rx} 0`, 'none', 5);
+  return `<g class="does-blink" opacity="0">${lid}${lash}</g>`;
+}
+
 /** An eye. dx and dy are where it looks; `lid` is how far it's closed, from -1 (wide open) to 1 (shut). */
 export function eye(x: number, y: number, r: number, dx: number, dy: number, lid = -1, skin = SKIN): string {
   const ry = r * 1.15;
   const eyeball =
     `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${ry}" fill="${WHITE}"/>` +
     `<circle cx="${x + dx}" cy="${y + dy}" r="${r * 0.34}" fill="${INK}" stroke="none"/>`;
-  if (lid <= -1) return eyeball;
+  const shut = blink(x, y, r, ry, skin);
+  if (lid <= -1) return eyeball + shut;
   // The lid follows the eyeball from one side, over the top, to the other.
   const from = Math.PI - Math.asin(lid);
   const to = 2 * Math.PI + Math.asin(lid);
@@ -30,7 +70,7 @@ export function eye(x: number, y: number, r: number, dx: number, dy: number, lid
     const angle = from + ((to - from) * i) / 12;
     return `${(x + r * Math.cos(angle)).toFixed(1)} ${(y + ry * Math.sin(angle)).toFixed(1)}`;
   });
-  return eyeball + p(`M${edge.join(' L')}z`, skin, 5);
+  return eyeball + p(`M${edge.join(' L')}z`, skin, 5) + shut;
 }
 
 /** An arm, a leg, a hoop: a thick line with an outline. */
@@ -68,11 +108,13 @@ export function tooth(x: number, y: number, width = 13, height = 14): string {
 }
 
 export function drop(x: number, y: number, scale = 1): string {
-  return at(x, y, p('M0 0 q-11 17 0 21 q12 -3 0 -21z', '#d5f3ff', 3.5), { scale });
+  const water = p('M0 0 q-11 17 0 21 q12 -3 0 -21z', '#d5f3ff', 3.5);
+  return at(x, y, move('drip', 0, 0, water, { late: lateness(x, y) }), { scale });
 }
 
 export function spark(x: number, y: number, scale = 1): string {
-  return at(x, y, p('M0 -15 q3 12 15 15 q-12 3 -15 15 q-3 -12 -15 -15 q12 -3 15 -15z', WHITE, 3.5), { scale });
+  const star = p('M0 -15 q3 12 15 15 q-12 3 -15 15 q-3 -12 -15 -15 q12 -3 15 -15z', WHITE, 3.5);
+  return at(x, y, move('twinkle', 0, 0, star, { late: lateness(x, y) }), { scale });
 }
 
 /** A banknote. */
@@ -88,7 +130,8 @@ export function moth(x: number, y: number, scale = 1): string {
     '#d9c9b0',
     4,
   );
-  return at(x, y, wings + p('M0 2 l-5 -14 M2 2 l6 -13', 'none', 3), { scale });
+  const feelers = p('M0 2 l-5 -14 M2 2 l6 -13', 'none', 3);
+  return at(x, y, move('flutter', 0, 0, move('flap', 0, 0, wings + feelers), { late: lateness(x, y) }), { scale });
 }
 
 export function mirror(inner: string): string {
