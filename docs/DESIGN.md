@@ -4,7 +4,7 @@
 > Everyone joins a room with a code and taps Won or Lost after each hand, and at the end
 > WhoChng tells you exactly who pays whom — down to a PayNow QR.
 
-**Status:** rooms and settling up working (M3) · **Target:** live before Chinese New Year 2027 (Sat 6 Feb 2027, Year of the Goat)
+**Status:** playable from start to finish, in its new look · **Target:** live before Chinese New Year 2027 (Sat 6 Feb 2027, Year of the Goat)
 
 ---
 
@@ -34,7 +34,7 @@ WhoChng never touches money. It only tells you who owes whom.
 - Pass the bank between rounds.
 - Settlement with fewest transfers + optional PayNow QR per transfer.
 - End-of-night awards + shareable summary image for the WhatsApp group.
-- Mascots with win/lose reactions, sounds, "HUAT AH!" moments.
+- Characters with win/lose reactions, sounds, "HUAT AH!" moments.
 - Single-device mode (pass the phone) as an offline fallback.
 
 ### Later
@@ -128,7 +128,7 @@ People who join or come back halfway through a round aren't waited for; they're 
 ---
 
 ## 5. Rooms and people
-- **Join:** nickname + pick a mascot. A 4-letter code (no confusing characters like O/0, I/1),
+- **Join:** nickname + pick a character. A 4-letter code (no confusing characters like O/0, I/1),
   plus a join link and QR on the host's screen.
 - **Rejoin:** player id + secret token kept on the phone, so refreshing or a dead
   battery doesn't lose your seat.
@@ -138,7 +138,7 @@ People who join or come back halfway through a round aren't waited for; they're 
 
 | Can… | Player | Banker | Host |
 |---|:-:|:-:|:-:|
-| Tap own result; change own bet, name, mascot; sit out; flag a round | ✓ | ✓ | ✓ |
+| Tap own result; change own bet, name, character; sit out; flag a round | ✓ | ✓ | ✓ |
 | Change own result in the last round | ✓ | ✓ | ✓ |
 | Enter anyone's result, pass the bank, set min/max bet | | ✓ | ✓ |
 | Fix or delete any past round | only rounds they banked | ✓ | ✓ |
@@ -162,7 +162,7 @@ take over as host, but only while the host is disconnected.
   to people who owe that person right now. They're deleted with the room, or when their owner leaves.
   In one-phone mode they stay on that phone until the game ends.
 - **Summary image:** balances and transfers, drawn to a PNG on the phone for the group chat, never
-  with phone numbers. Awards and mascot art join it in M4.
+  with phone numbers. Awards join it in M4.
 
 ---
 
@@ -216,14 +216,19 @@ fixed. It would tease the wrong person.
 ---
 
 ## 8. Look and feel
-- Red, gold, cream. Chinese characters as decoration (發, 福, 旺, 財), English text with a light Singlish touch.
-- Mobile-first, one-hand use, big tap targets. Works on desktop as a centred column.
-- Mascot reactions on every round: happy on win, sad on loss, special animation on specials.
-- Firecracker sound + gold burst on Ban Luck / 777. Haptics where the phone supports it.
-- Installable phone web app (PWA).
+- **Wacky, not lucky.** Twelve odd characters drawn in code, thick outlines, loud flat colours, hard
+  shadows, nothing perfectly straight. English text with a light Singlish touch. No emojis.
+- **Your total is the biggest thing on your phone,** with your character reacting to it underneath.
+- **Your phone is your character's colour,** so it's obvious whose is whose. A shared phone takes the
+  banker's colour.
+- Mobile-first, one-hand use, big tap targets. A player never has to scroll the table, even on an
+  iPhone SE. Works on desktop as a centred column.
+- Fonts: Bagel Fat One for names and numbers, Balsamiq Sans for everything else.
+- Still to come: small movements, speech bubbles, the awards screen, sounds, and haptics where the phone
+  supports it. All of it light enough for an old phone, and off for people who ask for less motion.
 - Footer note: *"WhoChng is a scorekeeper for friendly games. It does not handle money."*
 
-See [MASCOTS.md](./MASCOTS.md) for the mascot list and image-generation guide.
+See [CHARACTERS.md](./CHARACTERS.md) for the characters and how they're drawn.
 
 ---
 
@@ -282,7 +287,8 @@ whochng/
 | M2 ✅ | Realtime rooms | Join by code, live sync, reconnect, deploy |
 | M3 ✅ | Settlement | Fewest transfers, PayNow QR, share image |
 | M3.5 ✅ | One-tap results | Won / Lost per player replaces entering hands |
-| M4 | Fun layer | Mascots, reactions, awards, sounds |
+| M3.8 ✅ | New look | Twelve characters, every screen redrawn |
+| M4 | Fun layer | Movement, speech bubbles, awards screen, sounds |
 | M5 | Ship | PWA, e2e tests, CI, README with GIFs, live URL |
 
 Building M1 before M2 means the UX can be tested with friends early, and it remains the offline fallback.

@@ -1,12 +1,14 @@
-# WhoChng? 🧧
+# WhoChng?
 
 **A realtime scoreboard for friendly home games.** Everyone joins a room with a code,
 taps Won or Lost after each hand, and at the end of the night WhoChng tells you exactly who
 pays whom, with a PayNow QR for each payment.
 
-> 🚧 Work in progress. Aiming to be live before Chinese New Year 2027.
+![Four screens: home, a player's table, the banker's table, and who pays whom](docs/images/screens.png)
+
+> Work in progress, for Chinese New Year 2027.
 > **Playable from start to finish:** rooms, live results and PayNow QRs all work, and so does
-> one-phone mode. Mascot art, sounds and awards are next.
+> one-phone mode. Movement, awards and sounds are next.
 
 ## Why
 
@@ -21,21 +23,23 @@ to zero**. There is nothing left to drift.
 
 ## Features (planned for v1)
 
-- 🀄 **Rooms by code.** Join with a 4-letter code, link or QR. No sign-up.
-- 📶 **Survives bad signal.** Lock your phone, refresh or lose the Wi-Fi, and you come back to the
+- **Rooms by code.** Join with a 4-letter code, link or QR. No sign-up.
+- **Survives bad signal.** Lock your phone, refresh or lose the Wi-Fi, and you come back to the
   same seat. A result tapped twice by accident still counts once.
-- 👆 **One tap per hand.** Each player taps their own Won or Lost. The banker taps nothing: their
+- **One tap per hand.** Each player taps their own Won or Lost. The banker taps nothing: their
   total is everyone else's, the other way round. The round ends by itself when the last person is in.
-- 🃏 **Made for Singapore-style blackjack.** Ban Luck, Ban Ban, 777 and Five Card pay 2x, 3x or 7x,
+- **Made for Singapore-style blackjack.** Ban Luck, Ban Ban, 777 and Five Card pay 2x, 3x or 7x,
   and you can change what each one pays. The banker can open players one by one and draw in
   between, because results are per player, not worked out from one final banker hand.
-- 🚩 **Disputes and fixes.** Changing a finished round is announced to the whole room, and anyone can
+- **Disputes and fixes.** Changing a finished round is announced to the whole room, and anyone can
   flag a round that looks wrong.
-- 💸 **Fewest payments.** Settles up with at most *n − 1* payments, each with a PayNow QR for the
+- **Fewest payments.** Settles up with at most *n − 1* payments, each with a PayNow QR for the
   exact amount. Phone numbers are only sent to the people who owe you.
-- 📸 **Results for the group chat.** One image with the totals and who pays whom.
-- 🐱 **Lucky mascots and end-of-night awards**, like *Cai Shen of the Night*, *Bust Lightyear*
-  and *Ownself Bank Ownself Lose*.
+- **Results for the group chat.** One image with the totals and who pays whom.
+- **Twelve characters who react to every round,** from Long Arm Cat to Uncle One Fingernail. All of them
+  are [drawn in code](docs/CHARACTERS.md), so there isn't a single image to download.
+- **End-of-night awards** (next), like *Cai Shen of the Night*, *Bust Lightyear* and *Ownself Bank
+  Ownself Lose*.
 
 ## How it's built
 
