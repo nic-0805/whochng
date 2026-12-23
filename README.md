@@ -5,8 +5,8 @@ the banker taps in each round's results, and at the end of the night WhoChng tel
 exactly who pays whom, with a PayNow QR for each payment.
 
 > 🚧 Work in progress. Aiming to be live before Chinese New Year 2027.
-> **Rooms work:** everyone plays on their own phone, live. One-phone mode is there too.
-> PayNow QRs, mascot art and awards are next.
+> **Playable from start to finish:** rooms, live results and PayNow QRs all work, and so does
+> one-phone mode. Mascot art, sounds and awards are next.
 
 ## Why
 
@@ -28,7 +28,9 @@ to zero**. There is nothing left to drift.
   Five Card, running at 15, banker runs, and editable multipliers.
 - ⚡ **Live for everyone.** The banker taps hands, and the app works out every payout.
 - 🚩 **Disputes and edits.** Anyone can flag a round, and edited rounds stay marked.
-- 💸 **Fewest payments.** Settles up with at most *n − 1* payments, each with a PayNow QR.
+- 💸 **Fewest payments.** Settles up with at most *n − 1* payments, each with a PayNow QR for the
+  exact amount. Phone numbers are only sent to the people who owe you.
+- 📸 **Results for the group chat.** One image with the totals and who pays whom.
 - 🐱 **Lucky mascots and end-of-night awards**, like *Cai Shen of the Night*, *Bust Lightyear*
   and *Ownself Bank Ownself Lose*.
 
@@ -53,6 +55,10 @@ flowchart LR
 
 Phones only send what someone *wants* to do. The room decides whether they may, works out the
 money itself, and sends everyone the same new state, so a phone can't submit made-up results.
+
+The one exception to "everyone gets the same" is PayNow numbers. They're stored apart from the room, and
+the server adds a number only to the updates of its owner and of whoever owes them. The QR codes are made
+on the phone itself, following the SGQR format; no payment service is involved.
 
 Money is stored as integer cents throughout, so there are no floating-point rounding errors.
 

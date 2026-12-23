@@ -24,7 +24,7 @@ export function RoomGame({
 }) {
   const [seat] = useState(() => savedSeat(code)!);
   const { state, connection } = useRoom(seat, onToast);
-  const { status, room, online } = state;
+  const { status, room, online, payNow } = state;
   const me = seat.playerId;
   const base = `r/${code}/`;
 
@@ -41,15 +41,17 @@ export function RoomGame({
 
   const game = useMemo<(Game & { room: RoomInfo }) | null>(() => {
     if (!room || !connection) return null;
-    const { act } = connection;
+    const { act, setPayNow } = connection;
     return {
       session: room.session,
       access: accessFor(room, me),
+      // Only ever your own number; the server doesn't take anyone else's.
+      payNow: { numbers: payNow, save: (_me, mobile) => setPayNow(mobile) },
       // Players are added by joining, never from another phone.
       dispatch: (action) => (action.type === 'addPlayer' ? Promise.resolve('Ask them to join') : act(action)),
       room: { code: room.code, hostId: room.hostId, phase: room.phase, online, act },
     };
-  }, [room, online, me, connection]);
+  }, [room, online, payNow, me, connection]);
 
   // Results can only be entered while cards are out, by someone who runs the round. If that
   // stops being true (someone else saved it, or the bank moved), go back to the table.

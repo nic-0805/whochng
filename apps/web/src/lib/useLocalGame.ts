@@ -4,13 +4,17 @@ import {
   SessionError,
   applyAction,
   createSession,
+  normalizeMobile,
   upgradeSession,
+  type PayNowNumbers,
+  type PlayerId,
   type Session,
   type SessionAction,
 } from '@whochng/core';
 import type { Game } from './game';
 
 const STORAGE_KEY = 'whochng:local-game:v1';
+const PAYNOW_KEY = 'whochng:local-game-paynow:v1';
 
 function load(): Session | null {
   try {
@@ -32,6 +36,23 @@ function save(session: Session | null): void {
   }
 }
 
+function loadPayNow(): PayNowNumbers {
+  try {
+    return JSON.parse(localStorage.getItem(PAYNOW_KEY) ?? '{}') as PayNowNumbers;
+  } catch {
+    return {};
+  }
+}
+
+function savePayNow(numbers: PayNowNumbers): void {
+  try {
+    if (Object.keys(numbers).length > 0) localStorage.setItem(PAYNOW_KEY, JSON.stringify(numbers));
+    else localStorage.removeItem(PAYNOW_KEY);
+  } catch {
+    // Same as above: fine until the tab closes.
+  }
+}
+
 export interface LocalGame {
   /** null when no game has been started on this phone. */
   game: Game | null;
@@ -42,10 +63,12 @@ export interface LocalGame {
 /** A game that lives on this phone only, saved to localStorage after every change. */
 export function useLocalGame(): LocalGame {
   const [session, setSession] = useState<Session | null>(load);
+  const [numbers, setNumbers] = useState(loadPayNow);
   // Lets several dispatches in one event handler build on each other.
   const current = useRef(session);
 
   useEffect(() => save(session), [session]);
+  useEffect(() => savePayNow(numbers), [numbers]);
 
   const update = useCallback((next: Session | null) => {
     current.current = next;
@@ -66,12 +89,27 @@ export function useLocalGame(): LocalGame {
     [update],
   );
 
-  const startNew = useCallback(() => update(createSession(Date.now())), [update]);
-  const endGame = useCallback(() => update(null), [update]);
+  const setPayNow = useCallback(async (playerId: PlayerId, text: string | null): Promise<string | null> => {
+    const mobile = text === null ? null : normalizeMobile(text);
+    if (text !== null && mobile === null) return 'Enter a Singapore mobile number, like 9123 4567';
+    setNumbers(({ [playerId]: _old, ...others }) => (mobile === null ? others : { ...others, [playerId]: mobile }));
+    return null;
+  }, []);
+
+  // Friends' phone numbers go when their game goes.
+  const reset = useCallback(
+    (next: Session | null) => {
+      update(next);
+      setNumbers({});
+    },
+    [update],
+  );
+  const startNew = useCallback(() => reset(createSession(Date.now())), [reset]);
+  const endGame = useCallback(() => reset(null), [reset]);
 
   const game = useMemo<Game | null>(
-    () => session && { session, dispatch, access: SHARED_PHONE, room: null },
-    [session, dispatch],
+    () => session && { session, dispatch, access: SHARED_PHONE, payNow: { numbers, save: setPayNow }, room: null },
+    [session, dispatch, numbers, setPayNow],
   );
 
   return { game, startNew, endGame };

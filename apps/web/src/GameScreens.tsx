@@ -88,7 +88,7 @@ export function GameScreens({
       {tab === 'history' && (
         <History game={game} onEdit={(id) => navigate(`${base}round/${encodeURIComponent(id)}`)} onError={onToast} />
       )}
-      {tab === 'settle' && <Settle session={session} onToast={onToast} onEndGame={onEndGame} />}
+      {tab === 'settle' && <Settle game={game} onToast={onToast} onEndGame={onEndGame} />}
 
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-imperial-deep/95 backdrop-blur">
         <ul className="mx-auto grid max-w-md grid-cols-3">

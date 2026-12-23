@@ -12,6 +12,7 @@ import {
   PING,
   PONG,
   type ClientMessage,
+  type PayNowNumbers,
   type PlayerId,
   type Room,
   type RoomAction,
@@ -24,9 +25,10 @@ export interface RoomState {
   status: 'connecting' | 'live' | 'reconnecting' | 'removed' | 'gone';
   room: Room | null;
   online: PlayerId[];
+  payNow: PayNowNumbers;
 }
 
-export const INITIAL_STATE: RoomState = { status: 'connecting', room: null, online: [] };
+export const INITIAL_STATE: RoomState = { status: 'connecting', room: null, online: [], payNow: {} };
 
 const PING_EVERY = 20_000;
 /** Nothing heard for this long (two missed pings) means the line is dead. */
@@ -63,8 +65,11 @@ export class RoomConnection {
   };
   getState = (): RoomState => this.state;
 
-  /** Resolves to null once the server has saved it, or to a message explaining why not. */
-  act = (action: RoomAction): Promise<string | null> => {
+  /** Both resolve to null once the server has saved it, or to a message explaining why not. */
+  act = (action: RoomAction) => this.request((requestId) => ({ type: 'action', requestId, action }));
+  setPayNow = (mobile: string | null) => this.request((requestId) => ({ type: 'setPayNow', requestId, mobile }));
+
+  private request(message: (requestId: string) => ClientMessage): Promise<string | null> {
     if (this.state.status !== 'live') return Promise.resolve('No connection right now. Trying to reconnect…');
     const requestId = String(this.nextRequest++);
     return new Promise((resolve) => {
@@ -73,9 +78,9 @@ export class RoomConnection {
         clearTimeout(timer);
         resolve(problem);
       });
-      this.send({ type: 'action', requestId, action });
+      this.send(message(requestId));
     });
-  };
+  }
 
   close(): void {
     clearInterval(this.heartbeat);
@@ -109,7 +114,7 @@ export class RoomConnection {
     switch (message.type) {
       case 'snapshot':
         this.attempts = 0;
-        this.setState({ status: 'live', room: message.room, online: message.online });
+        this.setState({ status: 'live', room: message.room, online: message.online, payNow: message.payNow });
         if (message.notice) this.onNotice(message.notice);
         break;
       case 'done':

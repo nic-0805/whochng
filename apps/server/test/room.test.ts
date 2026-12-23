@@ -40,6 +40,7 @@ async function join(code: string, name: string): Promise<SeatCredentials> {
 /** A pretend phone. */
 class Phone {
   latest: Snapshot | null = null;
+  onSnapshot: (snapshot: Snapshot) => void = () => {};
   notices: string[] = [];
   closed: number | null = null;
   pongs = 0;
@@ -52,6 +53,7 @@ class Phone {
       const message = JSON.parse(event.data as string) as ServerMessage;
       if (message.type === 'snapshot') {
         this.latest = message;
+        this.onSnapshot(message);
         if (message.notice) this.notices.push(message.notice);
       } else {
         this.replies.set(message.requestId, message.type === 'done' ? null : message.message);
@@ -61,6 +63,10 @@ class Phone {
       this.closed = event.code;
     });
     socket.accept();
+  }
+
+  setPayNow(mobile: string | null): Promise<string | null> {
+    return this.ask({ type: 'setPayNow', mobile });
   }
 
   static async open(code: string): Promise<Phone> {
@@ -81,9 +87,13 @@ class Phone {
   }
 
   /** Returns null when it worked, or the reason it was refused. */
-  async act(action: RoomAction): Promise<string | null> {
+  act(action: RoomAction): Promise<string | null> {
+    return this.ask({ type: 'action', action });
+  }
+
+  private async ask(message: object): Promise<string | null> {
     const requestId = String(this.nextId++);
-    this.send({ type: 'action', requestId, action });
+    this.send({ ...message, requestId });
     await vi.waitFor(() => expect(this.replies.has(requestId)).toBe(true));
     return this.replies.get(requestId)!;
   }
@@ -207,6 +217,50 @@ describe('playing together', () => {
     const again = await Phone.open(jiaHui.code);
     again.send({ type: 'hello', token: jiaHui.token });
     await vi.waitFor(() => expect(again.closed).toBe(CLOSE_NOT_IN_ROOM));
+  });
+});
+
+describe('PayNow numbers', () => {
+  it('reach only their owner and the people who owe them', async () => {
+    const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    const marcus = await join(jiaHui.code, 'Marcus');
+    const marcusPhone = await Phone.connect(marcus);
+    const everything = [weiPhone, marcusPhone].map((phone) => {
+      const seen: string[] = [];
+      phone.onSnapshot = (snapshot) => seen.push(JSON.stringify(snapshot));
+      return seen;
+    });
+
+    expect(await jiaHuiPhone.setPayNow('+65 9123 4567')).toBeNull();
+    await vi.waitFor(() => expect(jiaHuiPhone.latest!.payNow).toEqual({ [jiaHui.playerId]: '91234567' }));
+    await vi.waitFor(() => expect(everything.every((seen) => seen.length > 0)).toBe(true));
+    // Nobody owes Jia Hui anything yet.
+    expect(everything.join()).not.toContain('91234567');
+
+    await weiPhone.act({ type: 'lockBets' });
+    await weiPhone.act(results(jiaHui.playerId));
+    await vi.waitFor(() => expect(weiPhone.latest!.payNow).toEqual({ [jiaHui.playerId]: '91234567' }));
+    await vi.waitFor(() => expect(marcusPhone.latest!.room.session.rounds).toHaveLength(1));
+    expect(everything[1]!.join()).not.toContain('91234567');
+
+    await jiaHuiPhone.setPayNow(null);
+    await vi.waitFor(() => expect(weiPhone.latest!.payNow).toEqual({}));
+  });
+
+  it('must be Singapore mobile numbers', async () => {
+    const { jiaHuiPhone } = await startedGame();
+    expect(await jiaHuiPhone.setPayNow('6123 4567')).toBe('Enter a Singapore mobile number, like 9123 4567');
+    expect(jiaHuiPhone.latest!.payNow).toEqual({});
+  });
+
+  it('are deleted when their owner leaves', async () => {
+    const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    await jiaHuiPhone.setPayNow('91234567');
+    await weiPhone.act({ type: 'removePlayer', id: jiaHui.playerId });
+    const stored = await runInDurableObject(env.ROOMS.get(env.ROOMS.idFromName(jiaHui.code)), (_room, state) =>
+      JSON.stringify([...state.storage.kv.list()]),
+    );
+    expect(stored).not.toContain('91234567');
   });
 });
 

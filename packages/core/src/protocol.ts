@@ -7,6 +7,7 @@
  * simple: reconnecting is just "take the latest snapshot".
  */
 import type { PlayerId } from './ledger.js';
+import type { PayNowNumbers } from './paynow.js';
 import type { Room, RoomAction } from './room.js';
 
 export interface JoinRequest {
@@ -28,10 +29,20 @@ export interface SeatCredentials {
 }
 
 export type ClientMessage =
-  { type: 'hello'; token: string } | { type: 'action'; requestId: string; action: RoomAction };
+  | { type: 'hello'; token: string }
+  | { type: 'action'; requestId: string; action: RoomAction }
+  /** Your own PayNow number, or null to remove it. Kept apart from the room, which everyone sees. */
+  | { type: 'setPayNow'; requestId: string; mobile: string | null };
 
 export type ServerMessage =
-  | { type: 'snapshot'; room: Room; online: PlayerId[]; notice: string | null }
+  | {
+      type: 'snapshot';
+      room: Room;
+      online: PlayerId[];
+      /** Only the numbers this phone may see; see visiblePayNow. */
+      payNow: PayNowNumbers;
+      notice: string | null;
+    }
   | { type: 'done'; requestId: string }
   | { type: 'rejected'; requestId: string; message: string };
 

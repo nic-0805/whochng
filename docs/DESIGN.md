@@ -4,7 +4,7 @@
 > Everyone joins a room with a code, the banker taps in each round's hands, and at the end
 > WhoChng tells you exactly who pays whom — down to a PayNow QR.
 
-**Status:** rooms working (M2) · **Target:** live before Chinese New Year 2027 (Sat 6 Feb 2027, Year of the Goat)
+**Status:** rooms and settling up working (M3) · **Target:** live before Chinese New Year 2027 (Sat 6 Feb 2027, Year of the Goat)
 
 ---
 
@@ -160,11 +160,16 @@ take over as host, but only while the host is disconnected.
 - Net balances → **fewest-transfers** list using greedy matching (largest debtor pays
   largest creditor, repeat). At most *n − 1* transfers for *n* people.
   *(The true minimum is NP-hard in general; greedy is simple, deterministic and never needs more than n − 1. Good README talking point.)*
-- **PayNow QR:** players can optionally add their mobile number (shown only at settlement).
-  For each transfer, the receiver's QR is generated **in the browser** using the
-  SGQR / EMVCo PayNow format with the amount pre-filled. Scan with PayLah or any bank app.
-  Must be tested against real bank apps before launch.
-- **Summary image:** balances, transfers, awards and mascots, rendered to a PNG for the group chat.
+- **PayNow QR:** players can optionally add their mobile number. For each transfer, the QR is
+  generated **in the browser** using the SGQR / EMVCo PayNow format, with the exact amount fixed.
+  The receiver can hold up the QR for the payer to scan, or the payer can save it as an image and
+  open it from their own bank app. Must be tested against real bank apps before launch.
+- **Who sees a phone number:** anyone with the code can enter a room, so numbers are never part of
+  the shared room state. The server keeps them separately and sends each one only to its owner and
+  to people who owe that person right now. They're deleted with the room, or when their owner leaves.
+  In one-phone mode they stay on that phone until the game ends.
+- **Summary image:** balances and transfers, drawn to a PNG on the phone for the group chat, never
+  with phone numbers. Awards and mascot art join it in M4.
 
 ---
 
@@ -260,8 +265,8 @@ whochng/
 |---|---|---|
 | M0 ✅ | Core engine | Rules, payouts, settlement fully unit-tested |
 | M1 ✅ | Single-device mode | Whole game playable on one phone, no server |
-| M2 | Realtime rooms *(built; going live next)* | Join by code, live sync, reconnect, deploy |
-| M3 | Settlement | Fewest transfers, PayNow QR, share image |
+| M2 ✅ | Realtime rooms | Join by code, live sync, reconnect, deploy |
+| M3 ✅ | Settlement | Fewest transfers, PayNow QR, share image |
 | M4 | Fun layer | Mascots, reactions, awards, sounds |
 | M5 | Ship | PWA, e2e tests, CI, README with GIFs, live URL |
 

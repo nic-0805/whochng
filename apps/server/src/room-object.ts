@@ -18,7 +18,12 @@ import {
   createRoom,
   describeChange,
   joinRoom,
+  normalizeMobile,
+  sessionBalances,
+  settle,
+  visiblePayNow,
   type JoinRequest,
+  type PayNowNumbers,
   type PlayerId,
   type Room,
   type RoomAction,
@@ -47,6 +52,8 @@ export type JoinResult = { ok: true; seat: SeatCredentials } | { ok: false; stat
 export class RoomObject extends DurableObject<Env> {
   private room: Room | null;
   private seats: Seats;
+  /** Phone numbers live outside the room so they can't slip into a snapshot by accident. */
+  private payNow: PayNowNumbers;
   private expiresAt: number;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -54,6 +61,7 @@ export class RoomObject extends DurableObject<Env> {
     const { kv } = ctx.storage;
     this.room = kv.get<Room>('room') ?? null;
     this.seats = kv.get<Seats>('seats') ?? {};
+    this.payNow = kv.get<PayNowNumbers>('payNow') ?? {};
     this.expiresAt = kv.get<number>('expiresAt') ?? 0;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
@@ -109,7 +117,8 @@ export class RoomObject extends DurableObject<Env> {
     const actorId = infoOf(socket)?.playerId;
     if (!actorId) return socket.close(CLOSE_NOT_IN_ROOM, 'Say hello first');
     try {
-      this.apply(message.action, actorId);
+      if (message.type === 'action') this.apply(message.action, actorId);
+      else this.setPayNow(actorId, message.mobile);
       send(socket, { type: 'done', requestId: message.requestId });
     } catch (error) {
       if (!(error instanceof SessionError)) throw error;
@@ -134,6 +143,7 @@ export class RoomObject extends DurableObject<Env> {
     for (const socket of this.ctx.getWebSockets()) socket.close(CLOSE_ROOM_GONE, 'Room expired');
     this.room = null;
     this.seats = {};
+    this.payNow = {};
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
@@ -166,6 +176,7 @@ export class RoomObject extends DurableObject<Env> {
     if (after === before) return;
 
     this.saveRoom(after);
+    if (action.type === 'removePlayer') this.savePayNow(action.id, null);
     this.touch();
     this.broadcast(describeChange(before, after, action, actorId), actorId);
 
@@ -175,6 +186,20 @@ export class RoomObject extends DurableObject<Env> {
         if (infoOf(socket)?.playerId === action.id) socket.close(CLOSE_NOT_IN_ROOM, 'No longer in this room');
       }
     }
+  }
+
+  private setPayNow(playerId: PlayerId, text: string | null): void {
+    const mobile = text === null ? null : normalizeMobile(text);
+    if (text !== null && mobile === null) throw new SessionError('Enter a Singapore mobile number, like 9123 4567');
+    this.savePayNow(playerId, mobile);
+    this.touch();
+    this.broadcast(null);
+  }
+
+  private savePayNow(playerId: PlayerId, mobile: string | null): void {
+    const { [playerId]: _old, ...others } = this.payNow;
+    this.payNow = mobile === null ? others : { ...others, [playerId]: mobile };
+    this.ctx.storage.kv.put('payNow', this.payNow);
   }
 
   private saveRoom(room: Room): void {
@@ -216,6 +241,7 @@ export class RoomObject extends DurableObject<Env> {
   private broadcast(notice: string | null, actorId: PlayerId | null = null, except?: WebSocket): void {
     if (!this.room) return;
     const online = this.online(except);
+    const payments = settle(sessionBalances(this.room.session));
     for (const socket of this.ctx.getWebSockets()) {
       const info = infoOf(socket);
       if (!info || socket === except) continue;
@@ -223,6 +249,7 @@ export class RoomObject extends DurableObject<Env> {
         type: 'snapshot',
         room: this.room,
         online,
+        payNow: visiblePayNow(this.payNow, payments, info.playerId),
         notice: info.playerId === actorId ? null : notice,
       });
     }

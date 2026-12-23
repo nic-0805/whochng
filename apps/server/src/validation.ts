@@ -56,6 +56,7 @@ const action = z.discriminatedUnion('type', [
 const clientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello'), token: z.string().max(64) }),
   z.object({ type: z.literal('action'), requestId: id, action }),
+  z.object({ type: z.literal('setPayNow'), requestId: id, mobile: z.string().max(20).nullable() }),
 ]) satisfies z.ZodType<ClientMessage>;
 
 const joinRequest = z.object({ name, mascot }) satisfies z.ZodType<JoinRequest>;
