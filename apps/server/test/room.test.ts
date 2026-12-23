@@ -1,0 +1,270 @@
+import { SELF, env, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import {
+  CLOSE_NOT_IN_ROOM,
+  CLOSE_ROOM_GONE,
+  PING,
+  PONG,
+  sessionBalances,
+  type RoomAction,
+  type SeatCredentials,
+  type ServerMessage,
+} from '@whochng/core';
+import { describe, expect, it, vi } from 'vitest';
+import { ROOM_LIFETIME } from '../src/room-object';
+
+const API = 'https://whochng.test/api/rooms';
+type Snapshot = Extract<ServerMessage, { type: 'snapshot' }>;
+
+let address = 0;
+/** Each caller gets its own network address so tests don't trip the rate limits. */
+function post(path: string, body: unknown, from = `10.0.0.${++address}`) {
+  return SELF.fetch(API + path, {
+    method: 'POST',
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+    headers: { 'CF-Connecting-IP': from },
+  });
+}
+
+async function createRoom(name = 'Wei'): Promise<SeatCredentials> {
+  const response = await post('', { name, mascot: 'kitty' });
+  expect(response.status).toBe(201);
+  return response.json();
+}
+
+async function join(code: string, name: string): Promise<SeatCredentials> {
+  const response = await post(`/${code}/join`, { name, mascot: 'pig' });
+  expect(response.status).toBe(201);
+  return response.json();
+}
+
+/** A pretend phone. */
+class Phone {
+  latest: Snapshot | null = null;
+  notices: string[] = [];
+  closed: number | null = null;
+  pongs = 0;
+  private replies = new Map<string, string | null>();
+  private nextId = 0;
+
+  private constructor(private socket: WebSocket) {
+    socket.addEventListener('message', (event) => {
+      if (event.data === PONG) return void this.pongs++;
+      const message = JSON.parse(event.data as string) as ServerMessage;
+      if (message.type === 'snapshot') {
+        this.latest = message;
+        if (message.notice) this.notices.push(message.notice);
+      } else {
+        this.replies.set(message.requestId, message.type === 'done' ? null : message.message);
+      }
+    });
+    socket.addEventListener('close', (event) => {
+      this.closed = event.code;
+    });
+    socket.accept();
+  }
+
+  static async open(code: string): Promise<Phone> {
+    const response = await SELF.fetch(`${API}/${code}/live`, { headers: { Upgrade: 'websocket' } });
+    expect(response.status).toBe(101);
+    return new Phone(response.webSocket!);
+  }
+
+  static async connect(seat: SeatCredentials): Promise<Phone> {
+    const phone = await Phone.open(seat.code);
+    phone.send({ type: 'hello', token: seat.token });
+    await vi.waitFor(() => expect(phone.latest?.online).toContain(seat.playerId));
+    return phone;
+  }
+
+  send(message: unknown): void {
+    this.socket.send(typeof message === 'string' ? message : JSON.stringify(message));
+  }
+
+  /** Returns null when it worked, or the reason it was refused. */
+  async act(action: RoomAction): Promise<string | null> {
+    const requestId = String(this.nextId++);
+    this.send({ type: 'action', requestId, action });
+    await vi.waitFor(() => expect(this.replies.has(requestId)).toBe(true));
+    return this.replies.get(requestId)!;
+  }
+
+  hangUp(): void {
+    this.socket.close(1000);
+  }
+}
+
+async function startedGame() {
+  const wei = await createRoom();
+  const jiaHui = await join(wei.code, 'Jia Hui');
+  const weiPhone = await Phone.connect(wei);
+  const jiaHuiPhone = await Phone.connect(jiaHui);
+  expect(await weiPhone.act({ type: 'startGame' })).toBeNull();
+  return { wei, jiaHui, weiPhone, jiaHuiPhone };
+}
+
+const results = (playerId: string): RoomAction => ({
+  type: 'recordRound',
+  id: 'round-1',
+  at: 0,
+  bankerHand: { kind: 'total', total: 18 },
+  entries: [{ playerId, bet: 100, hand: { kind: 'banLuck' } }],
+});
+
+describe('joining', () => {
+  it('gives each person a seat and hides their tokens from everyone else', async () => {
+    const wei = await createRoom();
+    const jiaHui = await join(wei.code.toLowerCase(), 'Jia Hui');
+    expect(jiaHui.code).toBe(wei.code);
+    expect(jiaHui.token).not.toBe(wei.token);
+
+    const phone = await Phone.connect(jiaHui);
+    expect(phone.latest!.room.session.players.map((p) => p.name)).toEqual(['Wei', 'Jia Hui']);
+    expect(phone.latest!.room.hostId).toBe(wei.playerId);
+    expect(JSON.stringify(phone.latest)).not.toContain(wei.token);
+  });
+
+  it('shows someone with the code which mascots are taken, and nothing else', async () => {
+    const wei = await createRoom();
+    await join(wei.code, 'Jia Hui');
+    const preview = await SELF.fetch(`${API}/${wei.code}`);
+    expect(await preview.json()).toEqual({ code: wei.code, mascots: ['kitty', 'pig'] });
+  });
+
+  it('explains what went wrong', async () => {
+    const { code } = await createRoom();
+    const sameName = await post(`/${code}/join`, { name: 'wei', mascot: 'pig' });
+    expect(sameName.status).toBe(409);
+    expect(await sameName.json()).toEqual({ message: 'Someone is already called Wei' });
+
+    const missing = code === 'ZZZZ' ? 'XXXX' : 'ZZZZ';
+    expect((await post(`/${missing}/join`, { name: 'Wei', mascot: 'pig' })).status).toBe(404);
+    expect((await SELF.fetch(`${API}/${missing}`)).status).toBe(404);
+    expect((await SELF.fetch(`${API}/${code}`)).status).toBe(200);
+  });
+
+  it('refuses nonsense', async () => {
+    for (const body of ['', 'nope', '{}', { name: 'Wei', mascot: '<script>' }, { name: 5, mascot: 'pig' }]) {
+      expect((await post('', body)).status).toBe(400);
+    }
+  });
+
+  it('slows down someone guessing codes', async () => {
+    const statuses = [];
+    for (let i = 0; i < 65; i++) {
+      statuses.push((await post('/ZZZZ/join', { name: 'Guess', mascot: 'pig' }, '66.6.6.6')).status);
+    }
+    expect(statuses.at(0)).toBe(404);
+    expect(statuses.at(-1)).toBe(429);
+  });
+});
+
+describe('playing together', () => {
+  it('everyone sees a saved round straight away', async () => {
+    const { wei, jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    expect(await jiaHuiPhone.act({ type: 'setBet', playerId: jiaHui.playerId, bet: 500 })).toBeNull();
+    await vi.waitFor(() => expect(weiPhone.latest!.room.session.players[1]!.bet).toBe(500));
+
+    await weiPhone.act({ type: 'lockBets' });
+    await vi.waitFor(() => expect(jiaHuiPhone.notices).toContain('Bets locked. Good luck!'));
+    expect(weiPhone.notices).not.toContain('Bets locked. Good luck!');
+
+    expect(await weiPhone.act(results(jiaHui.playerId))).toBeNull();
+    await vi.waitFor(() => {
+      const balances = sessionBalances(jiaHuiPhone.latest!.room.session);
+      expect(balances.get(jiaHui.playerId)).toBe(200);
+      expect(balances.get(wei.playerId)).toBe(-200);
+    });
+  });
+
+  it('refuses things that person may not do, and changes nothing', async () => {
+    const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    await weiPhone.act({ type: 'lockBets' });
+    expect(await jiaHuiPhone.act(results(jiaHui.playerId))).toBe('Only the banker can enter results');
+    expect(jiaHuiPhone.latest!.room.session.rounds).toHaveLength(0);
+  });
+
+  it('hangs up on messages that make no sense', async () => {
+    const { weiPhone, jiaHuiPhone } = await startedGame();
+    weiPhone.send({ type: 'action', requestId: '1', action: { type: 'giveMeMoney' } });
+    jiaHuiPhone.send('x'.repeat(10_000));
+    await vi.waitFor(() => expect([weiPhone.closed, jiaHuiPhone.closed]).toEqual([1008, 1008]));
+  });
+
+  it('ignores strangers', async () => {
+    const { code } = await createRoom();
+    const guessing = await Phone.open(code);
+    guessing.send({ type: 'hello', token: 'guess' });
+    const silent = await Phone.open(code);
+    silent.send({ type: 'action', requestId: '1', action: { type: 'startGame' } });
+    await vi.waitFor(() => expect([guessing.closed, silent.closed]).toEqual([CLOSE_NOT_IN_ROOM, CLOSE_NOT_IN_ROOM]));
+    expect(guessing.latest).toBeNull();
+  });
+
+  it('a removed player is disconnected and cannot come back with the old seat', async () => {
+    const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    await weiPhone.act({ type: 'removePlayer', id: jiaHui.playerId });
+    await vi.waitFor(() => expect(jiaHuiPhone.closed).toBe(CLOSE_NOT_IN_ROOM));
+    const again = await Phone.open(jiaHui.code);
+    again.send({ type: 'hello', token: jiaHui.token });
+    await vi.waitFor(() => expect(again.closed).toBe(CLOSE_NOT_IN_ROOM));
+  });
+});
+
+describe('bad connections', () => {
+  it('shows who dropped off, and gives them their seat back', async () => {
+    const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    jiaHuiPhone.hangUp();
+    await vi.waitFor(() => expect(weiPhone.latest!.online).not.toContain(jiaHui.playerId));
+    const back = await Phone.connect(jiaHui);
+    expect(back.latest!.room.phase).toBe('betting');
+    await vi.waitFor(() => expect(weiPhone.latest!.online).toContain(jiaHui.playerId));
+  });
+
+  it('answers heartbeats', async () => {
+    const phone = await Phone.connect(await createRoom());
+    phone.send(PING);
+    await vi.waitFor(() => expect(phone.pongs).toBe(1));
+  });
+
+  it('the host can only be replaced once they are gone', async () => {
+    const { wei, jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    expect(await jiaHuiPhone.act({ type: 'claimHost' })).toBe('Wei is still connected');
+    weiPhone.hangUp();
+    await vi.waitFor(() => expect(jiaHuiPhone.latest!.online).not.toContain(wei.playerId));
+    expect(await jiaHuiPhone.act({ type: 'claimHost' })).toBeNull();
+    expect(jiaHuiPhone.latest!.room.hostId).toBe(jiaHui.playerId);
+  });
+
+  it('survives the server putting the room to sleep mid-round', async () => {
+    const { wei, jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    await weiPhone.act({ type: 'lockBets' });
+    await evictDurableObject(env.ROOMS.getByName(wei.code));
+    // Same sockets, no reconnecting: the phones never notice.
+    expect(await weiPhone.act(results(jiaHui.playerId))).toBeNull();
+    await vi.waitFor(() => expect(jiaHuiPhone.latest!.room.session.rounds).toHaveLength(1));
+  });
+});
+
+describe('cleaning up', () => {
+  it('forgets the room a day after the last activity', async () => {
+    const { wei, weiPhone } = await startedGame();
+    const room = env.ROOMS.getByName(wei.code);
+
+    // Too early: still there.
+    await runDurableObjectAlarm(room);
+    expect((await SELF.fetch(`${API}/${wei.code}`)).status).toBe(200);
+
+    await runInDurableObject(room, async (instance, state) => {
+      const later = Date.now() + ROOM_LIFETIME + 1;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+      await instance.alarm();
+      clock.mockRestore();
+      expect([...state.storage.kv.list()]).toEqual([]);
+    });
+    await vi.waitFor(() => expect(weiPhone.closed).toBe(CLOSE_ROOM_GONE));
+    expect((await SELF.fetch(`${API}/${wei.code}`)).status).toBe(404);
+
+    const late = await Phone.open(wei.code);
+    await vi.waitFor(() => expect(late.closed).toBe(CLOSE_ROOM_GONE));
+  });
+});

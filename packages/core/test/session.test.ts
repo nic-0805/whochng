@@ -6,6 +6,7 @@ import {
   createSession,
   sessionBalances,
   sumBalances,
+  upgradeSession,
   type Session,
   type SessionAction,
 } from '../src/index.js';
@@ -162,6 +163,16 @@ describe('banker', () => {
         entries: [{ playerId: 'wei', bet: 200, hand: { kind: 'bust' } }],
       }),
     ).toThrow('The banker cannot also be a player');
+  });
+});
+
+describe('upgradeSession', () => {
+  it('fills in fields that games saved before rooms existed do not have', () => {
+    const current = play(...threePlayers, roundAction('r1'));
+    const old = JSON.parse(
+      JSON.stringify(current, (key, value) => (key === 'sittingOut' || key === 'flaggedBy' ? undefined : value)),
+    ) as Session;
+    expect(upgradeSession(old)).toEqual(current);
   });
 });
 

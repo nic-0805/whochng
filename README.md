@@ -5,7 +5,8 @@ the banker taps in each round's results, and at the end of the night WhoChng tel
 exactly who pays whom, with a PayNow QR for each payment.
 
 > 🚧 Work in progress. Aiming to be live before Chinese New Year 2027.
-> **Now playable on a single phone** (pass it around the table). Multi-phone rooms are next.
+> **Rooms work:** everyone plays on their own phone, live. One-phone mode is there too.
+> PayNow QRs, mascot art and awards are next.
 
 ## Why
 
@@ -21,6 +22,8 @@ to zero**. There is nothing left to drift.
 ## Features (planned for v1)
 
 - 🀄 **Rooms by code.** Join with a 4-letter code, link or QR. No sign-up.
+- 📶 **Survives bad signal.** Lock your phone, refresh or lose the Wi-Fi, and you come back to the
+  same seat. A round saved twice by accident still counts once.
 - 🃏 **Singapore-style blackjack** with configurable house rules: Ban Luck, Ban Ban, 777,
   Five Card, running at 15, banker runs, and editable multipliers.
 - ⚡ **Live for everyone.** The banker taps hands, and the app works out every payout.
@@ -35,9 +38,21 @@ to zero**. There is nothing left to drift.
 |---|---|
 | `packages/core` | Rules engine, ledger and settlement in pure TypeScript, shared by app and server |
 | `apps/web` | React, Vite and Tailwind, mobile-first |
-| `apps/server` | Cloudflare Workers + Durable Objects, one per room, over WebSockets *(coming)* |
-| Tests | Vitest, plus property-based tests with fast-check that generate thousands of random sessions |
-| CI | GitHub Actions: type check and tests on every push |
+| `apps/server` | Cloudflare Workers + Durable Objects, one per room, over WebSockets |
+| Tests | Vitest, plus property-based tests with fast-check that play random sessions; the server's tests run inside Cloudflare's own runtime |
+| CI | GitHub Actions: type check, tests and build on every push |
+
+```mermaid
+flowchart LR
+  A["Banker's phone"] -- "record round" --> R
+  B["Player's phone"] -- "set bet, flag" --> R
+  R["Room (Durable Object)<br/>checks permission, applies the<br/>rules from packages/core, saves"]
+  R -- "whole room, live" --> A
+  R -- "whole room, live" --> B
+```
+
+Phones only send what someone *wants* to do. The room decides whether they may, works out the
+money itself, and sends everyone the same new state, so a phone can't submit made-up results.
 
 Money is stored as integer cents throughout, so there are no floating-point rounding errors.
 
@@ -45,18 +60,20 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the full design.
 
 ## Running locally
 
-Requires Node 22+ and pnpm.
+Requires [Node](https://nodejs.org) 22+ and pnpm (`npm install -g pnpm`).
 
 ```bash
 pnpm install
-pnpm dev        # app at http://localhost:5173
-pnpm test       # unit + property tests
+pnpm dev        # app at http://localhost:5173, with the room server beside it
+pnpm test       # unit, property and server tests
 pnpm typecheck
 pnpm build
 ```
 
-To try it on your phone, run `pnpm dev --host` and open the network address it prints
-(phone and computer on the same Wi-Fi).
+To try it on your phones, open the network address `pnpm dev` prints (phones and computer on the
+same Wi-Fi).
+
+`pnpm run deploy` builds everything and publishes it to your own Cloudflare account.
 
 ## Disclaimer
 

@@ -44,32 +44,25 @@ export function Avatar({
 
 // ---------------------------------------------------------------------------
 
-export function Money({
-  cents,
-  signed = false,
-  className,
-}: {
-  cents: Cents;
-  signed?: boolean;
-  className?: string;
-}) {
+export function Money({ cents, signed = false, className }: { cents: Cents; signed?: boolean; className?: string }) {
   const tone = !signed || cents === 0 ? '' : cents > 0 ? 'text-win' : 'text-lose';
   return (
-    <span className={cx('tabular font-display font-semibold', tone, className)}>
-      {formatCents(cents, { signed })}
-    </span>
+    <span className={cx('tabular font-display font-semibold', tone, className)}>{formatCents(cents, { signed })}</span>
   );
 }
 
 // ---------------------------------------------------------------------------
 
-type ButtonVariant = 'primary' | 'gold' | 'secondary' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'gold' | 'secondary' | 'ghost' | 'onRed' | 'danger';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-imperial text-cream shadow-[0_3px_0_var(--color-imperial-deep)] active:translate-y-[2px] active:shadow-none',
+  primary:
+    'bg-imperial text-cream shadow-[0_3px_0_var(--color-imperial-deep)] active:translate-y-[2px] active:shadow-none',
   gold: 'bg-gold text-imperial-deep shadow-[0_3px_0_var(--color-gold-deep)] active:translate-y-[2px] active:shadow-none',
   secondary: 'bg-paper text-ink border border-line',
   ghost: 'text-ink-soft hover:bg-black/5',
+  /** A quiet button placed directly on the red background. */
+  onRed: 'text-cream hover:bg-white/10',
   danger: 'bg-lose text-white',
 };
 
@@ -118,7 +111,12 @@ export function Sheet({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-center"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+    >
       <button aria-label="Close" className="animate-fade-in absolute inset-0 bg-black/50" onClick={onClose} />
       <div className="animate-sheet-up safe-bottom relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-cream px-5 pt-3">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
@@ -274,5 +272,29 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
 
 /** Cream content card used across screens. */
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <section className={cx('min-w-0 rounded-3xl bg-cream p-4 shadow-[0_6px_0_rgb(0_0_0/0.15)]', className)}>{children}</section>;
+  return (
+    <section className={cx('min-w-0 rounded-3xl bg-cream p-4 shadow-[0_6px_0_rgb(0_0_0/0.15)]', className)}>
+      {children}
+    </section>
+  );
+}
+
+export function ScreenHeader({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <header className="mb-4 flex items-center gap-2 text-cream">
+      <button type="button" onClick={onBack} className="rounded-full px-2 py-1 text-2xl" aria-label="Back">
+        ←
+      </button>
+      <h1 className="flex-1 font-display text-3xl font-extrabold">{title}</h1>
+    </header>
+  );
+}
+
+/** Main action pinned to the bottom of the screen, within thumb reach. */
+export function BottomBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="safe-bottom fixed inset-x-0 bottom-0 z-10 bg-gradient-to-t from-imperial-deep via-imperial-deep/90 to-transparent px-4 pt-6">
+      <div className="mx-auto max-w-md">{children}</div>
+    </div>
+  );
 }

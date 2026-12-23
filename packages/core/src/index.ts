@@ -6,3 +6,5 @@ export * from './blackjack/hands.js';
 export * from './blackjack/resolve.js';
 export * from './blackjack/round.js';
 export * from './session.js';
+export * from './room.js';
+export * from './protocol.js';

@@ -21,6 +21,8 @@ export interface Player {
   mascot: string;
   /** Current bet. Sticky: carries over to the next round until changed. */
   bet: Cents;
+  /** Taking a break. Left out of new rounds and skipped when the bank passes. */
+  sittingOut: boolean;
 }
 
 export interface SessionSettings {
@@ -34,6 +36,8 @@ export interface RecordedRound {
   number: number;
   playedAt: number;
   editedAt: number | null;
+  /** Players who think this round is wrong. Cleared when it's edited or checked. */
+  flaggedBy: PlayerId[];
   round: BlackjackRound;
 }
 
@@ -55,13 +59,16 @@ export type SessionAction =
   | { type: 'updatePlayer'; id: PlayerId; name?: string; mascot?: string }
   | { type: 'removePlayer'; id: PlayerId }
   | { type: 'setBet'; playerId: PlayerId; bet: Cents }
+  | { type: 'setSittingOut'; playerId: PlayerId; sittingOut: boolean }
   | { type: 'setRules'; rules: BlackjackRules }
   | { type: 'setSettings'; settings: SessionSettings }
   | { type: 'setBanker'; playerId: PlayerId }
   | { type: 'passBank' }
   | { type: 'recordRound'; id: string; at: number; bankerHand: Hand; entries: RoundEntry[] }
   | { type: 'editRound'; id: string; at: number; bankerHand: Hand; entries: RoundEntry[] }
-  | { type: 'deleteRound'; id: string };
+  | { type: 'deleteRound'; id: string }
+  | { type: 'flagRound'; id: string; playerId: PlayerId; flagged: boolean }
+  | { type: 'clearFlags'; id: string };
 
 /** Thrown when an action isn't allowed. The message is safe to show to people. */
 export class SessionError extends Error {
@@ -96,6 +103,7 @@ export function applyAction(session: Session, action: SessionAction): Session {
         name,
         mascot: action.mascot,
         bet: action.bet ?? defaultBet(session.rules),
+        sittingOut: false,
       };
       checkBet(session.rules, player.bet);
       return {
@@ -123,18 +131,19 @@ export function applyAction(session: Session, action: SessionAction): Session {
       }
       const players = session.players.filter((p) => p.id !== player.id);
       if (session.bankerId !== player.id) return { ...session, players };
-      return {
-        ...session,
-        players,
-        bankerId: nextInSeat(session.players, player.id) ?? null,
-        bankerSinceRound: session.rounds.length,
-      };
+      return giveBank({ ...session, players }, nextInSeat(session.players, player.id) ?? null);
     }
 
     case 'setBet': {
       const player = requirePlayer(session, action.playerId);
       checkBet(session.rules, action.bet);
       return replacePlayer(session, { ...player, bet: action.bet });
+    }
+
+    case 'setSittingOut': {
+      const player = requirePlayer(session, action.playerId);
+      if (action.sittingOut && session.bankerId === player.id) fail('Pass the bank before sitting out');
+      return replacePlayer(session, { ...player, sittingOut: action.sittingOut });
     }
 
     case 'setRules': {
@@ -158,16 +167,12 @@ export function applyAction(session: Session, action: SessionAction): Session {
     case 'setBanker': {
       requirePlayer(session, action.playerId);
       if (session.bankerId === action.playerId) return session;
-      return { ...session, bankerId: action.playerId, bankerSinceRound: session.rounds.length };
+      return giveBank(session, action.playerId);
     }
 
     case 'passBank': {
       if (!session.bankerId || session.players.length < 2) fail('Need at least 2 players to pass the bank');
-      return {
-        ...session,
-        bankerId: nextInSeat(session.players, session.bankerId) ?? null,
-        bankerSinceRound: session.rounds.length,
-      };
+      return giveBank(session, nextInSeat(session.players, session.bankerId) ?? null);
     }
 
     case 'recordRound': {
@@ -179,6 +184,7 @@ export function applyAction(session: Session, action: SessionAction): Session {
         number: session.rounds.length + 1,
         playedAt: action.at,
         editedAt: null,
+        flaggedBy: [],
         round,
       };
       const betsUsed = new Map(action.entries.map((e) => [e.playerId, e.bet]));
@@ -207,7 +213,7 @@ export function applyAction(session: Session, action: SessionAction): Session {
       );
       return {
         ...session,
-        rounds: session.rounds.map((r) => (r.id === action.id ? { ...r, round, editedAt: action.at } : r)),
+        rounds: session.rounds.map((r) => (r.id === action.id ? { ...r, round, editedAt: action.at, flaggedBy: [] } : r)),
       };
     }
 
@@ -222,6 +228,18 @@ export function applyAction(session: Session, action: SessionAction): Session {
         bankerSinceRound: Math.min(session.bankerSinceRound, rounds.length),
       };
     }
+
+    case 'flagRound': {
+      requirePlayer(session, action.playerId);
+      const { playerId, flagged } = action;
+      return updateRound(session, action.id, (r) => {
+        const others = r.flaggedBy.filter((id) => id !== playerId);
+        return { ...r, flaggedBy: flagged ? [...others, playerId] : others };
+      });
+    }
+
+    case 'clearFlags':
+      return updateRound(session, action.id, (r) => ({ ...r, flaggedBy: [] }));
   }
 }
 
@@ -241,12 +259,21 @@ export function findPlayer(session: Session, id: PlayerId): Player | undefined {
   return session.players.find((p) => p.id === id);
 }
 
-/** Who gets the bank next, in seating order. */
+/** Who gets the bank next: seating order, skipping anyone sitting out. */
 export function nextInSeat(players: Player[], currentId: PlayerId): PlayerId | undefined {
   const index = players.findIndex((p) => p.id === currentId);
   if (index === -1) return players[0]?.id;
-  if (players.length < 2) return undefined;
-  return players[(index + 1) % players.length]!.id;
+  const others = [...players.slice(index + 1), ...players.slice(0, index)];
+  return (others.find((p) => !p.sittingOut) ?? others[0])?.id;
+}
+
+/** Bring a game saved by an older version of the app up to date. */
+export function upgradeSession(saved: Session): Session {
+  return {
+    ...saved,
+    players: saved.players.map((p) => ({ ...p, sittingOut: p.sittingOut ?? false })),
+    rounds: saved.rounds.map((r) => ({ ...r, flaggedBy: r.flaggedBy ?? [] })),
+  };
 }
 
 /** A sensible starting bet: the house minimum, or $1 if the minimum is 0. */
@@ -267,6 +294,21 @@ function requirePlayer(session: Session, id: PlayerId): Player {
 
 function replacePlayer(session: Session, player: Player): Session {
   return { ...session, players: session.players.map((p) => (p.id === player.id ? player : p)) };
+}
+
+function giveBank(session: Session, bankerId: PlayerId | null): Session {
+  return {
+    ...session,
+    bankerId,
+    bankerSinceRound: session.rounds.length,
+    // Whoever holds the bank is playing.
+    players: session.players.map((p) => (p.id === bankerId ? { ...p, sittingOut: false } : p)),
+  };
+}
+
+function updateRound(session: Session, id: string, change: (r: RecordedRound) => RecordedRound): Session {
+  if (!session.rounds.some((r) => r.id === id)) fail('That round no longer exists');
+  return { ...session, rounds: session.rounds.map((r) => (r.id === id ? change(r) : r)) };
 }
 
 function checkName(session: Session, raw: string, selfId: PlayerId | null): string {

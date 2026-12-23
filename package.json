@@ -8,8 +8,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm --filter @whochng/web dev",
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
     "build": "pnpm -r build",
+    "deploy": "pnpm build && pnpm --filter @whochng/server run deploy",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   }

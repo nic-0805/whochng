@@ -2,12 +2,13 @@ import { useState } from 'react';
 import {
   formatCents,
   parseDollars,
+  rulesAccess,
   type BlackjackRules,
   type Session,
-  type SessionAction,
   type SpecialKind,
 } from '@whochng/core';
 import { SPECIAL_LABELS } from '../game-ui';
+import type { Game } from '../lib/game';
 import { Button, Sheet, Stepper, Toggle } from '../ui';
 
 const SPECIAL_ORDER: SpecialKind[] = ['banLuck', 'banBan', 'triple7', 'fiveCard', 'fiveCard21'];
@@ -35,33 +36,18 @@ export function rulesSummary(session: Session): string {
   return parts.join(' · ');
 }
 
-export function RulesSheet({
-  open,
-  onClose,
-  session,
-  dispatch,
-}: {
-  open: boolean;
-  onClose: () => void;
-  session: Session;
-  dispatch: (action: SessionAction) => string | null;
-}) {
+export function RulesSheet({ open, onClose, game }: { open: boolean; onClose: () => void; game: Game }) {
   return (
-    <Sheet open={open} onClose={onClose} title="House rules">
-      {open && <RulesForm session={session} dispatch={dispatch} onClose={onClose} />}
+    <Sheet open={open} onClose={onClose} title={rulesAccess(game.access) === 'bets' ? 'Bet limits' : 'House rules'}>
+      {open && <RulesForm game={game} onClose={onClose} />}
     </Sheet>
   );
 }
 
-function RulesForm({
-  session,
-  dispatch,
-  onClose,
-}: {
-  session: Session;
-  dispatch: (action: SessionAction) => string | null;
-  onClose: () => void;
-}) {
+function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
+  const { session, dispatch } = game;
+  // In a room, a banker who isn't the host only controls the bet limits.
+  const everything = rulesAccess(game.access) === 'all';
   const [rules, setRules] = useState<BlackjackRules>(session.rules);
   const [rotate, setRotate] = useState<number | null>(session.settings.autoRotateEvery);
   const [minBetText, setMinBetText] = useState(formatCents(session.rules.minBet).slice(1));
@@ -73,14 +59,16 @@ function RulesForm({
   const setSpecial = (kind: SpecialKind, patch: Partial<BlackjackRules['specials'][SpecialKind]>) =>
     setRules((r) => ({ ...r, specials: { ...r.specials, [kind]: { ...r.specials[kind], ...patch } } }));
 
-  const save = () => {
+  const save = async () => {
     const minBet = parseDollars(minBetText);
     const maxBet = maxBetText.trim() === '' ? null : parseDollars(maxBetText);
     if (minBet === null) return setError('Minimum bet should look like 1 or 0.50');
-    if (maxBetText.trim() !== '' && maxBet === null) return setError('Maximum bet should look like 50, or leave it empty');
-    const problem =
-      dispatch({ type: 'setRules', rules: { ...rules, minBet, maxBet } }) ??
-      dispatch({ type: 'setSettings', settings: { autoRotateEvery: rotate } });
+    if (maxBetText.trim() !== '' && maxBet === null)
+      return setError('Maximum bet should look like 50, or leave it empty');
+    let problem = await dispatch({ type: 'setRules', rules: { ...rules, minBet, maxBet } });
+    if (!problem && rotate !== session.settings.autoRotateEvery) {
+      problem = await dispatch({ type: 'setSettings', settings: { autoRotateEvery: rotate } });
+    }
     if (problem) return setError(problem);
     onClose();
   };
@@ -93,83 +81,91 @@ function RulesForm({
         </p>
       )}
 
-      <section>
-        <h3 className="mb-1 font-display text-lg font-bold">Special hands</h3>
-        <ul className="divide-y divide-line">
-          {SPECIAL_ORDER.map((kind) => (
-            <li key={kind} className="flex items-center gap-2">
-              <div className="flex-1">
-                <Toggle
-                  label={SPECIAL_LABELS[kind]}
-                  hint={SPECIAL_HINTS[kind]}
-                  checked={rules.specials[kind].enabled}
-                  onChange={(enabled) => setSpecial(kind, { enabled })}
-                />
-              </div>
-              {rules.specials[kind].enabled && (
-                <Stepper
-                  label={`${SPECIAL_LABELS[kind]} multiplier`}
-                  value={rules.specials[kind].multiplier}
-                  min={1}
-                  max={20}
-                  format={(v) => `${v}x`}
-                  onChange={(multiplier) => setSpecial(kind, { multiplier })}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {everything && (
+        <>
+          <section>
+            <h3 className="mb-1 font-display text-lg font-bold">Special hands</h3>
+            <ul className="divide-y divide-line">
+              {SPECIAL_ORDER.map((kind) => (
+                <li key={kind} className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <Toggle
+                      label={SPECIAL_LABELS[kind]}
+                      hint={SPECIAL_HINTS[kind]}
+                      checked={rules.specials[kind].enabled}
+                      onChange={(enabled) => setSpecial(kind, { enabled })}
+                    />
+                  </div>
+                  {rules.specials[kind].enabled && (
+                    <Stepper
+                      label={`${SPECIAL_LABELS[kind]} multiplier`}
+                      value={rules.specials[kind].multiplier}
+                      min={1}
+                      max={20}
+                      format={(v) => `${v}x`}
+                      onChange={(multiplier) => setSpecial(kind, { multiplier })}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section>
+            <h3 className="mb-1 font-display text-lg font-bold">Running and standing</h3>
+            <Toggle
+              label="Players can run at 15"
+              hint="On their first 2 cards, walk away with no win or loss"
+              checked={rules.playerCanRun}
+              onChange={(playerCanRun) => setRules((r) => ({ ...r, playerCanRun }))}
+            />
+            <Toggle
+              label="Banker can run at 15"
+              hint="Extra rule: the whole round is cancelled"
+              checked={rules.bankerCanRun}
+              onChange={(bankerCanRun) => setRules((r) => ({ ...r, bankerCanRun }))}
+            />
+            <div className="flex items-center justify-between py-2.5">
+              <span className="font-semibold">Minimum to stand</span>
+              <Stepper
+                label="minimum to stand"
+                value={rules.minStand}
+                min={12}
+                max={21}
+                onChange={(minStand) => setRules((r) => ({ ...r, minStand }))}
+              />
+            </div>
+            <Toggle
+              label={`Can stand under ${rules.minStand}`}
+              hint="Extra rule: low totals count like any other"
+              checked={rules.allowStandUnderMin}
+              onChange={(allowStandUnderMin) => setRules((r) => ({ ...r, allowStandUnderMin }))}
+            />
+          </section>
+        </>
+      )}
 
       <section>
-        <h3 className="mb-1 font-display text-lg font-bold">Running and standing</h3>
-        <Toggle
-          label="Players can run at 15"
-          hint="On their first 2 cards, walk away with no win or loss"
-          checked={rules.playerCanRun}
-          onChange={(playerCanRun) => setRules((r) => ({ ...r, playerCanRun }))}
-        />
-        <Toggle
-          label="Banker can run at 15"
-          hint="Extra rule: the whole round is cancelled"
-          checked={rules.bankerCanRun}
-          onChange={(bankerCanRun) => setRules((r) => ({ ...r, bankerCanRun }))}
-        />
-        <div className="flex items-center justify-between py-2.5">
-          <span className="font-semibold">Minimum to stand</span>
-          <Stepper
-            label="minimum to stand"
-            value={rules.minStand}
-            min={12}
-            max={21}
-            onChange={(minStand) => setRules((r) => ({ ...r, minStand }))}
-          />
-        </div>
-        <Toggle
-          label={`Can stand under ${rules.minStand}`}
-          hint="Extra rule: low totals count like any other"
-          checked={rules.allowStandUnderMin}
-          onChange={(allowStandUnderMin) => setRules((r) => ({ ...r, allowStandUnderMin }))}
-        />
-      </section>
-
-      <section>
-        <h3 className="mb-2 font-display text-lg font-bold">Bets and banker</h3>
+        {everything && <h3 className="mb-2 font-display text-lg font-bold">Bets and banker</h3>}
         <div className="grid grid-cols-2 gap-3">
           <MoneyInput label="Min bet" value={minBetText} onChange={setMinBetText} />
           <MoneyInput label="Max bet" placeholder="No max" value={maxBetText} onChange={setMaxBetText} />
         </div>
-        <Toggle
-          label="Pass the bank automatically"
-          hint={rotate === null ? 'Off: pass it yourselves' : `After every ${rotate} rounds`}
-          checked={rotate !== null}
-          onChange={(on) => setRotate(on ? 5 : null)}
-        />
-        {rotate !== null && (
-          <div className="flex items-center justify-between pb-2">
-            <span className="font-semibold">Rounds per banker</span>
-            <Stepper label="rounds per banker" value={rotate} min={1} max={50} onChange={setRotate} />
-          </div>
+        {everything && (
+          <>
+            <Toggle
+              label="Pass the bank automatically"
+              hint={rotate === null ? 'Off: pass it yourselves' : `After every ${rotate} rounds`}
+              checked={rotate !== null}
+              onChange={(on) => setRotate(on ? 5 : null)}
+            />
+            {rotate !== null && (
+              <div className="flex items-center justify-between pb-2">
+                <span className="font-semibold">Rounds per banker</span>
+                <Stepper label="rounds per banker" value={rotate} min={1} max={50} onChange={setRotate} />
+              </div>
+            )}
+          </>
         )}
       </section>
 

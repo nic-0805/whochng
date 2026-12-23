@@ -8,10 +8,11 @@ import {
   type BlackjackRules,
   type Cents,
   type Hand,
+  type Player,
   type Seat,
   type SpecialKind,
 } from '@whochng/core';
-import { Avatar, Button, Sheet, cx } from './ui';
+import { Avatar, Button, Money, Sheet, cx } from './ui';
 
 export const SPECIAL_LABELS: Record<SpecialKind, string> = {
   banBan: 'Ban Ban',
@@ -97,9 +98,7 @@ export function HandPicker({
   bankerHand?: Hand | null;
 }) {
   const lowStart = rules.allowStandUnderMin ? LOWEST_TOTAL : rules.minStand;
-  const [showLow, setShowLow] = useState(
-    value?.kind === 'total' && value.total < rules.minStand,
-  );
+  const [showLow, setShowLow] = useState(value?.kind === 'total' && value.total < rules.minStand);
   const totalsMatter = seat === 'banker' || !bankerHand || !totalIrrelevantAgainst(bankerHand);
   const canRun = seat === 'player' ? rules.playerCanRun : rules.bankerCanRun;
   const specials = SPECIAL_ORDER.filter((kind) => rules.specials[kind].enabled);
@@ -115,7 +114,11 @@ export function HandPicker({
         <>
           <div className="grid grid-cols-6 gap-1.5">
             {totals.map((t) => (
-              <Chip key={t} selected={sameHand(value, { kind: 'total', total: t })} onClick={() => onChange({ kind: 'total', total: t })}>
+              <Chip
+                key={t}
+                selected={sameHand(value, { kind: 'total', total: t })}
+                onClick={() => onChange({ kind: 'total', total: t })}
+              >
                 {t}
               </Chip>
             ))}
@@ -124,13 +127,21 @@ export function HandPicker({
             (showLow ? (
               <div className="grid grid-cols-6 gap-1.5">
                 {lowTotals.map((t) => (
-                  <Chip key={t} selected={sameHand(value, { kind: 'total', total: t })} onClick={() => onChange({ kind: 'total', total: t })}>
+                  <Chip
+                    key={t}
+                    selected={sameHand(value, { kind: 'total', total: t })}
+                    onClick={() => onChange({ kind: 'total', total: t })}
+                  >
                     {t}
                   </Chip>
                 ))}
               </div>
             ) : (
-              <button type="button" className="justify-self-start text-sm font-semibold text-ink-soft underline" onClick={() => setShowLow(true)}>
+              <button
+                type="button"
+                className="justify-self-start text-sm font-semibold text-ink-soft underline"
+                onClick={() => setShowLow(true)}
+              >
                 Under {rules.minStand}…
               </button>
             ))}
@@ -165,26 +176,98 @@ export function HandPicker({
 
 const QUICK_BETS: Cents[] = [100, 200, 500, 1000, 2000, 5000];
 
+/** A player's bet, tappable when this person may change it. */
+export function BetChip({
+  player,
+  bet = player.bet,
+  locked = false,
+  canBet = true,
+  onClick,
+}: {
+  player: Player;
+  bet?: Cents;
+  locked?: boolean;
+  /** False when tapping only offers sitting out, as for the banker looking at someone else. */
+  canBet?: boolean;
+  onClick: (() => void) | null;
+}) {
+  const look =
+    'mt-0.5 inline-flex items-center gap-1 rounded-full bg-gold-soft/70 px-2.5 py-0.5 text-sm font-bold text-imperial-deep ring-1 ring-gold/60';
+  const label = player.sittingOut ? (
+    'Sitting out'
+  ) : (
+    <>
+      Bet <Money cents={bet} />
+    </>
+  );
+  if (!onClick) {
+    return (
+      <span className={cx(look, 'opacity-80')}>
+        {label} {locked && !player.sittingOut && <span aria-label="locked">🔒</span>}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={look}
+      aria-label={canBet ? `Change ${player.name}'s bet` : `Options for ${player.name}`}
+    >
+      {label} <span aria-hidden>{canBet ? '✎' : '⋯'}</span>
+    </button>
+  );
+}
+
 export function BetSheet({
   open,
-  name,
-  mascot,
+  player,
   bet,
   rules,
+  canBet = true,
   onSave,
+  onSitOut,
   onClose,
 }: {
   open: boolean;
-  name: string;
-  mascot: string;
+  player: Player | undefined;
   bet: Cents;
   rules: BlackjackRules;
+  /** The banker can sit someone out, but only you choose your own bet. */
+  canBet?: boolean;
   onSave: (bet: Cents) => void;
+  onSitOut?: ((sittingOut: boolean) => void) | undefined;
   onClose: () => void;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} title={`${name}'s bet`}>
-      {open && <BetForm name={name} mascot={mascot} bet={bet} rules={rules} onSave={onSave} onClose={onClose} />}
+    <Sheet open={open} onClose={onClose} title={canBet ? `${player?.name}'s bet` : (player?.name ?? '')}>
+      {open && player && (
+        <>
+          {canBet && (
+            <BetForm
+              name={player.name}
+              mascot={player.mascot}
+              bet={bet}
+              rules={rules}
+              onSave={onSave}
+              onClose={onClose}
+            />
+          )}
+          {onSitOut && (
+            <Button
+              variant={canBet ? 'ghost' : 'secondary'}
+              block
+              className="mb-2 text-base"
+              onClick={() => {
+                onSitOut(!player.sittingOut);
+                onClose();
+              }}
+            >
+              {player.sittingOut ? 'Back in from the next round' : 'Sit out for now'}
+            </Button>
+          )}
+        </>
+      )}
     </Sheet>
   );
 }

@@ -4,10 +4,19 @@ import { Avatar, Button, ConfirmSheet } from '../ui';
 
 export function Home({
   session,
+  roomCodes,
+  onOpenRoom,
+  onCreateRoom,
+  onJoinRoom,
   onContinue,
   onNewGame,
 }: {
   session: Session | null;
+  /** Rooms this phone has a seat in, newest first. */
+  roomCodes: string[];
+  onOpenRoom: (code: string) => void;
+  onCreateRoom: () => void;
+  onJoinRoom: () => void;
   onContinue: () => void;
   onNewGame: () => void;
 }) {
@@ -29,36 +38,37 @@ export function Home({
       </div>
 
       <div className="grid grid-cols-1 gap-3">
-        {hasGame && (
-          <Button variant="gold" block onClick={onContinue} className="min-h-16 justify-between">
-            <span className="flex -space-x-2">
-              {session.players.slice(0, 4).map((p) => (
-                <Avatar key={p.id} mascot={p.mascot} size="sm" />
-              ))}
-            </span>
-            <span className="text-right leading-tight">
-              Continue game
-              <span className="block text-sm font-semibold opacity-75">
-                {session.rounds.length} {session.rounds.length === 1 ? 'round' : 'rounds'} · {session.players.length} players
-              </span>
-            </span>
+        {roomCodes.map((code) => (
+          <Button key={code} variant="secondary" block onClick={() => onOpenRoom(code)}>
+            Back to room {code}
           </Button>
-        )}
-        <Button
-          variant={hasGame ? 'secondary' : 'gold'}
-          block
-          onClick={() => (hasGame ? setConfirmNew(true) : onNewGame())}
-        >
-          New game on this phone
+        ))}
+        <Button variant="gold" block className="min-h-14 text-xl" onClick={onCreateRoom}>
+          Create a room
         </Button>
-        <div className="grid grid-cols-2 gap-3">
-          <Button variant="secondary" disabled className="flex-col gap-0 text-base">
-            Create room
-            <span className="text-xs font-semibold text-ink-soft">coming soon</span>
-          </Button>
-          <Button variant="secondary" disabled className="flex-col gap-0 text-base">
-            Join room
-            <span className="text-xs font-semibold text-ink-soft">coming soon</span>
+        <Button variant="gold" block className="min-h-14 text-xl" onClick={onJoinRoom}>
+          Join with a code
+        </Button>
+        <div className="mt-2 grid grid-cols-1 gap-1 border-t border-white/15 pt-3">
+          {hasGame && (
+            <Button variant="onRed" block onClick={onContinue} className="justify-between text-base">
+              <span className="flex -space-x-2">
+                {session.players.slice(0, 4).map((p) => (
+                  <Avatar key={p.id} mascot={p.mascot} size="sm" />
+                ))}
+              </span>
+              <span>
+                Continue one-phone game · {session.rounds.length} {session.rounds.length === 1 ? 'round' : 'rounds'}
+              </span>
+            </Button>
+          )}
+          <Button
+            variant="onRed"
+            block
+            className="text-base"
+            onClick={() => (hasGame ? setConfirmNew(true) : onNewGame())}
+          >
+            {hasGame ? 'New one-phone game' : 'Play on one phone instead'}
           </Button>
         </div>
         <p className="mt-4 text-center text-xs text-cream/60">

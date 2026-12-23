@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { formatCents, sessionBalances, settle, type Session } from '@whochng/core';
-import { Avatar, Button, Card, ConfirmSheet, Money } from '../ui';
+import { Avatar, Button, Card, ConfirmSheet, Money, cx } from '../ui';
 
 /** Plain-text summary to paste into the group chat. */
 export function summaryText(session: Session): string {
@@ -24,7 +24,8 @@ export function Settle({
   onToast,
 }: {
   session: Session;
-  onEndGame: () => void;
+  /** null in a room: it isn't one person's to clear, and expires by itself. */
+  onEndGame: (() => void) | null;
   onToast: (message: string) => void;
 }) {
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -63,7 +64,9 @@ export function Settle({
                     <span className="text-sm text-ink-soft">pays {to?.name}</span>
                   </span>
                   <Money cents={t.amount} className="text-xl text-imperial" />
-                  <span aria-hidden className="text-ink-soft">→</span>
+                  <span aria-hidden className="text-ink-soft">
+                    →
+                  </span>
                   {to && <Avatar mascot={to.mascot} size="sm" />}
                 </li>
               );
@@ -72,7 +75,8 @@ export function Settle({
         )}
         {payments.length > 0 && (
           <p className="mt-3 text-center text-xs text-ink-soft">
-            {payments.length} {payments.length === 1 ? 'payment' : 'payments'} settles everything. PayNow QR codes coming soon.
+            {payments.length === 1 ? '1 payment settles' : `${payments.length} payments settle`} everything. PayNow QR
+            codes coming soon.
           </p>
         )}
       </Card>
@@ -91,13 +95,15 @@ export function Settle({
         </ol>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className={cx('grid gap-3', onEndGame ? 'grid-cols-2' : 'grid-cols-1')}>
         <Button variant="gold" className="text-base" onClick={copy} disabled={session.rounds.length === 0}>
           Copy summary
         </Button>
-        <Button variant="secondary" className="text-base" onClick={() => setConfirmEnd(true)}>
-          End game
-        </Button>
+        {onEndGame && (
+          <Button variant="secondary" className="text-base" onClick={() => setConfirmEnd(true)}>
+            End game
+          </Button>
+        )}
       </div>
 
       <ConfirmSheet
@@ -106,7 +112,7 @@ export function Settle({
         body="The game will be cleared from this phone. Copy the summary first so nobody 'forgets' what they owe."
         confirmLabel="End game"
         danger
-        onConfirm={onEndGame}
+        onConfirm={() => onEndGame?.()}
         onClose={() => setConfirmEnd(false)}
       />
     </div>

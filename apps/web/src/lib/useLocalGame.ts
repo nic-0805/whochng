@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { SessionError, applyAction, createSession, type Session, type SessionAction } from '@whochng/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  SHARED_PHONE,
+  SessionError,
+  applyAction,
+  createSession,
+  upgradeSession,
+  type Session,
+  type SessionAction,
+} from '@whochng/core';
+import type { Game } from './game';
 
 const STORAGE_KEY = 'whochng:local-game:v1';
 
@@ -8,7 +17,7 @@ function load(): Session | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Session;
-    return parsed.version === 1 ? parsed : null;
+    return parsed.version === 1 ? upgradeSession(parsed) : null;
   } catch {
     return null;
   }
@@ -24,9 +33,8 @@ function save(session: Session | null): void {
 }
 
 export interface LocalGame {
-  session: Session | null;
-  /** Apply an action. Returns an error message to show, or null if it worked. */
-  dispatch: (action: SessionAction) => string | null;
+  /** null when no game has been started on this phone. */
+  game: Game | null;
   startNew: () => void;
   endGame: () => void;
 }
@@ -45,7 +53,7 @@ export function useLocalGame(): LocalGame {
   }, []);
 
   const dispatch = useCallback(
-    (action: SessionAction): string | null => {
+    async (action: SessionAction): Promise<string | null> => {
       if (!current.current) return 'No game in progress';
       try {
         update(applyAction(current.current, action));
@@ -61,7 +69,12 @@ export function useLocalGame(): LocalGame {
   const startNew = useCallback(() => update(createSession(Date.now())), [update]);
   const endGame = useCallback(() => update(null), [update]);
 
-  return { session, dispatch, startNew, endGame };
+  const game = useMemo<Game | null>(
+    () => session && { session, dispatch, access: SHARED_PHONE, room: null },
+    [session, dispatch],
+  );
+
+  return { game, startNew, endGame };
 }
 
 /** Random id. crypto.randomUUID only exists on https/localhost, so fall back for LAN testing. */

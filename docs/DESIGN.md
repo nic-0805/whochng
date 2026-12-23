@@ -4,7 +4,7 @@
 > Everyone joins a room with a code, the banker taps in each round's hands, and at the end
 > WhoChng tells you exactly who pays whom — down to a PayNow QR.
 
-**Status:** draft v0.1 · **Target:** live before Chinese New Year 2027 (Sat 6 Feb 2027, Year of the Goat)
+**Status:** rooms working (M2) · **Target:** live before Chinese New Year 2027 (Sat 6 Feb 2027, Year of the Goat)
 
 ---
 
@@ -104,7 +104,8 @@ The result is one **transfer** of that amount between player and banker.
 
 ## 4. How a round works
 
-1. **Bets:** each player's bet is sticky; they can change it until the banker taps **Deal**.
+1. **Bets:** each player's bet is sticky; they can change it until the banker
+   taps **Lock bets and deal** (and the banker can open the bets again).
    Banker sets the room min/max bet.
 2. **Play** happens at the table with real cards.
 3. **Results (banker's phone):**
@@ -114,8 +115,8 @@ The result is one **transfer** of that amount between player and banker.
    - Otherwise the banker taps each player's hand from a row of buttons.
    - Live preview of each player's +/− before confirming.
 4. **Confirm:** round saved, balances animate, mascots react.
-5. **Disputes:** anyone can flag a round. Banker sees the flag and can edit; edited rounds
-   show an "edited" tag and keep their history.
+5. **Disputes:** anyone can flag a round. The banker sees the flag and either fixes the
+   round or marks it correct. Fixed rounds show an "edited" tag.
 
 ```
 ┌─────────────────────────────┐
@@ -140,7 +141,18 @@ The result is one **transfer** of that amount between player and banker.
 - **Rejoin:** player id + secret token kept on the phone, so refreshing or a dead
   battery doesn't lose your seat.
 - **Lifetime:** rooms expire 24h after last activity. Export the summary before then.
-- **Roles:** host (created the room, edits rules) and banker (rotates). The host can pass host to someone else.
+- **Sitting out:** skip rounds without leaving. Someone who has played can't be removed, because
+  that would leave a hole in the ledger.
+
+| Can… | Player | Banker | Host |
+|---|:-:|:-:|:-:|
+| Change own bet, name, mascot; sit out; flag a round | ✓ | ✓ | ✓ |
+| Lock bets, enter results, pass the bank, set min/max bet | | ✓ | ✓ |
+| Fix or delete a past round | only rounds they banked | ✓ | ✓ |
+| Change house rules, start the game, remove people, hand over host | | | ✓ |
+
+The host can stand in for a banker whose phone died. If the host's own phone dies, anyone can
+take over as host, but only while the host is disconnected.
 
 ---
 
@@ -218,10 +230,17 @@ See [MASCOTS.md](./MASCOTS.md) for the mascot list and image-generation guide.
 - Trade-off: we build reconnects and the message protocol ourselves, and there's no admin
   dashboard. Long-term history (all-time stats) would need Cloudflare D1 later.
 
-**Sync model:** clients send small intent messages (`join`, `setBet`, `submitRound`,
-`editRound`, `flagRound`, `passBank`, `updateRules`). The server validates them with
-`core`, updates the room, and broadcasts the full room state. Room state is tiny, so full
-snapshots keep the client simple and make reconnecting trivial.
+**Sync model:** clients send small intent messages (`setBet`, `lockBets`, `recordRound`,
+`flagRound`…; see `packages/core/src/protocol.ts`). The server checks them with `core`, updates
+the room, and broadcasts the full room state. Room state is tiny, so full snapshots keep the
+client simple and make reconnecting trivial.
+
+**When the signal drops:**
+- The phone reconnects by itself with growing, slightly random delays, and checks the line as soon
+  as the app is back in the foreground.
+- Each round gets its id when the entry screen opens, and the server ignores an id it already has.
+  So if a save's answer is lost, tapping Save again can't count the round twice.
+- Idle rooms hibernate: Cloudflare keeps the sockets open while the room itself uses no compute.
 
 ```
 whochng/
@@ -241,7 +260,7 @@ whochng/
 |---|---|---|
 | M0 ✅ | Core engine | Rules, payouts, settlement fully unit-tested |
 | M1 ✅ | Single-device mode | Whole game playable on one phone, no server |
-| M2 | Realtime rooms | Join by code, live sync, reconnect, deploy |
+| M2 | Realtime rooms *(built; going live next)* | Join by code, live sync, reconnect, deploy |
 | M3 | Settlement | Fewest transfers, PayNow QR, share image |
 | M4 | Fun layer | Mascots, reactions, awards, sounds |
 | M5 | Ship | PWA, e2e tests, CI, README with GIFs, live URL |
