@@ -168,30 +168,50 @@ take over as host, but only while the host is disconnected.
 
 ## 7. End-of-night awards
 
-| Award | Who gets it |
-|---|---|
-| 🧧 **Cai Shen of the Night** | Biggest winner |
-| 🏧 **Walking ATM** | Biggest loser |
-| 🎢 **Huat Then Kena** | Was the top earner at some point, ended negative |
-| 🔥 **From Longkang to Lambo** | Was lowest at some point, ended positive |
-| 🍀 **Ban Luck Magnet** | Most 2x and 3x wins |
-| 🎰 **Jackpot Ah Pek** | Won the biggest multiplier (7x is an instant legend) |
-| 🚀 **Bust Lightyear** | Lost the most hands |
-| 🏃 **Kiasu Runner** | Most draws |
-| 🏦 **Ownself Bank Ownself Lose** | Lost the most while being banker |
-| 🪑 **Banker Hot Seat** | Most rounds as banker |
-| 😩 **Sian Streak** | Longest losing streak |
-| 🥵 **Steamboat** | Longest winning streak |
-| 🐟 **Ikan Bilis** | Smallest average bet |
-| 🐋 **Ah Huat Whale** | Biggest average bet |
-| 💰 **Biggest Single Huat** | Largest single-round win |
-| 🇨🇭 **Switzerland** | Ended closest to $0 (came for the snacks) |
-| ☕ **Kopi Money Only** | Won less than $2 after all that |
-| 😅 **Paiseh Award** | Most rounds flagged or edited |
-| 🤝 **Bo Jio** | Joined the latest |
+Worked out from results alone, in `packages/core/src/awards.ts`. A title can joke about busting, but
+the line under it only says what the results show ("Lost 9 of 16 hands"). Listed funniest first.
 
-Everything here can be worked out from results alone. Show 5–6 per night, with the funniest ones
-picked first.
+| Award | Who gets it | Only if |
+|---|---|---|
+| **Cai Shen of the Night** | Biggest winner | Anyone is up |
+| **Walking ATM** | Biggest loser | Anyone is down |
+| **Jackpot Ah Pek** | Won at the biggest multiplier (7x is an instant legend) | 3x or more |
+| **From Longkang to Lambo** | Was last at some point, ended positive | Last after round 5 or later, and climbed 5 average bets |
+| **Huat Then Kena** | Was the top earner at some point, ended negative | Leading after round 5 or later, and dropped 5 average bets |
+| **Ownself Bank Ownself Lose** | Lost the most while being banker | 3 rounds as banker, down 3 average bets |
+| **Sian Streak** | Longest losing streak | 4 rounds; a draw breaks it |
+| **Steamboat** | Longest winning streak | 4 rounds; a draw breaks it |
+| **Ban Luck Magnet** | Most wins at 2x or more | 2 wins |
+| **Bo Jio** | Joined the latest, going by the first round they played | Missed 3 rounds |
+| **Kiasu Runner** | Most draws | 3 draws |
+| **Bust Lightyear** | Lost the most hands | 5 hands |
+| **Kopi Money Only** | Won less than $2 after all that | 5 rounds played, and not the biggest winner |
+| **Switzerland** | Ended closest to $0 (came for the snacks) | 5 rounds played, within 1 average bet of $0 |
+| **Biggest Single Huat** | Largest single-round win, as player or banker | 3 average bets |
+| **Ikan Bilis** | Smallest average bet | 5 hands, at most ⅔ of the table's average |
+| **Ah Huat Whale** | Biggest average bet | 5 hands, at least 1½ times the table's average |
+| **Banker Hot Seat** | Most rounds as banker | 5 rounds, 1½ times an even share, and someone else banked too |
+
+"Average bet" is the whole table's, so the same minimums suit a $1 table and a $50 one. Streaks count
+rounds as banker too, and rounds someone sat out don't break them. The open round counts as soon as it
+has a result, like the totals.
+
+**Which ones show:** six at most.
+1. Cai Shen and Walking ATM always come first.
+2. Each next award goes to whoever has the fewest so far, funniest first if that's equal. A comeback, a
+   collapse or a 7x win counts as one award fewer, so it isn't dropped just because that person is
+   already the biggest winner or loser.
+3. Nobody gets more than two (or an even share, if only two people played), even if that means showing
+   fewer. One more award isn't worth piling on whoever had the worst night.
+4. Nobody gets two awards for the same story: Biggest Single Huat on top of Jackpot, or Switzerland on
+   top of Kopi Money.
+
+**Ties:** whoever has the fewest awards so far, then whoever has less money, then seating order. The line
+says who they tied with. If more than half the table ties, nobody stood out and the award is skipped.
+
+**Left out:** Paiseh Award (most rounds flagged or edited). A round only remembers *that* it was edited,
+not whose result was wrong, and a flag names the person who spotted the problem and is wiped once it's
+fixed. It would tease the wrong person.
 
 ---
 
