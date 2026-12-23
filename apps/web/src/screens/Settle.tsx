@@ -17,6 +17,7 @@ import type { Game } from '../lib/game';
 import { resultsImage, shareImage } from '../lib/images';
 import { useImage } from '../lib/useImage';
 import { Avatar, Button, Card, ConfirmSheet, Money, Sheet, Tag, cx } from '../ui';
+import { AwardsButton } from './Awards';
 
 /** Plain-text summary to paste into the group chat. */
 export function summaryText(session: Session): string {
@@ -43,11 +44,13 @@ type OpenSheet =
 export function Settle({
   game,
   onEndGame,
+  onAwards,
   onToast,
 }: {
   game: Game;
   /** null in a room: it isn't one person's to clear, and expires by itself. */
   onEndGame: (() => void) | null;
+  onAwards: () => void;
   onToast: (message: string) => void;
 }) {
   const { session, access, payNow, room } = game;
@@ -71,6 +74,7 @@ export function Settle({
 
   return (
     <div className="grid grid-cols-1 gap-4">
+      <AwardsButton session={session} onOpen={onAwards} />
       <section>
         <h2 className="mb-3 rotate-[-1.5deg] font-display text-4xl leading-none">Who pays whom</h2>
         {payments.length === 0 ? (

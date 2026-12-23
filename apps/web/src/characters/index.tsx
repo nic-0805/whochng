@@ -7,8 +7,7 @@
 import { useState, type CSSProperties } from 'react';
 import type { Cents } from '@whochng/core';
 import { ART, type Pose } from './art';
-import { INK } from './draw';
-import { wobble } from './wobble';
+import { inked, toImage } from './render';
 
 export type CharacterId = keyof typeof ART;
 export type Mood = Exclude<Pose, 'long'>;
@@ -141,18 +140,7 @@ export function moodFor(amount: Cents | undefined): Mood {
 
 // ---------------------------------------------------------------------------
 
-const drawn = new Map<string, string>();
-
-/** Each drawing is only made once. */
-function drawing(id: CharacterId, pose: Pose): string {
-  const key = `${id} ${pose}`;
-  let svg = drawn.get(key);
-  if (svg === undefined) {
-    svg = `<g stroke="${INK}" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round" fill="none">${wobble(ART[id](pose))}</g>`;
-    drawn.set(key, svg);
-  }
-  return svg;
-}
+const drawing = (id: CharacterId, pose: Pose) => inked(`${id} ${pose}`, () => ART[id](pose));
 
 function viewBox({ face, faceLosing }: Character, pose: Pose, faceOnly: boolean): string {
   if (!faceOnly) return '0 0 300 340';
@@ -239,10 +227,5 @@ export async function characterImage(
   const character = characterFor(mascot);
   const box = faceOnly ? viewBox(character, pose, true) : `${FRAME.x} ${FRAME.y} ${FRAME.width} ${FRAME.height}`;
   const height = faceOnly ? width : (width * FRAME.height) / FRAME.width;
-  const image = new Image();
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${box}">${drawing(character.id, pose)}</svg>`,
-  )}`;
-  await image.decode();
-  return image;
+  return toImage(drawing(character.id, pose), box, width, height);
 }

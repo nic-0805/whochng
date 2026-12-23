@@ -54,6 +54,10 @@ test('one phone can keep score for the whole table, and a refresh loses nothing'
   await phone.page.reload();
   await phone.tap('Settle up');
   expect(await phone.finalTotals()).toEqual({ Marcus: '+$8', Priya: '+$2', 'Jia Hui': '$0', Wei: '-$10' });
+
+  await phone.tap(/^Tonight's awards/);
+  await phone.tap('Skip');
+  await expect(phone.row('Cai Shen of the Night')).toContainText('MarcusUp $8 after 2 rounds');
 });
 
 test('PayNow numbers on one phone survive a refresh and can be removed', async ({ newPhone }) => {

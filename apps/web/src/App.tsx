@@ -28,6 +28,7 @@ function parseView([first]: string[]): GameView | null {
     case 'table':
     case 'history':
     case 'settle':
+    case 'awards':
       return { name: first };
     default:
       return null;

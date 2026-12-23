@@ -183,11 +183,125 @@
   animation: pop 260ms ease-out;
 }
 
+/*
+ * The awards. The stage is dark until --reveal, then the spotlight finds the winner. The rays only
+ * turn a few times a second, because each turn paints the whole screen again.
+ */
+:root {
+  --reveal: 1.15s;
+}
+
+@property --turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.spotlight {
+  background: repeating-conic-gradient(
+    from var(--turn) at 38% 62%,
+    var(--light) 0 12deg,
+    color-mix(in srgb, var(--light), white 26%) 12deg 24deg
+  );
+  animation:
+    spotlight 380ms ease-out var(--reveal) backwards,
+    rays 1.6s steps(5) infinite;
+}
+
+@keyframes spotlight {
+  from {
+    clip-path: circle(0 at 38% 62%);
+  }
+  to {
+    clip-path: circle(125% at 38% 62%);
+  }
+}
+
+@keyframes rays {
+  to {
+    --turn: 24deg;
+  }
+}
+
+/* Hidden until then, so a quick second tap can't skip the best part. */
+.revealed {
+  animation: revealed 300ms ease-out var(--reveal) backwards;
+}
+
+@keyframes revealed {
+  0% {
+    transform: scale(0.8) rotate(-3deg);
+    opacity: 0;
+    visibility: hidden;
+  }
+  60% {
+    transform: scale(1.06) rotate(1deg);
+    opacity: 1;
+  }
+}
+
+.suspense {
+  animation: suspense var(--reveal) steps(9) forwards;
+}
+
+.suspense-words {
+  animation: suspense-words var(--reveal) forwards;
+}
+
+@keyframes suspense-words {
+  0%,
+  25% {
+    opacity: 0;
+  }
+  45%,
+  99% {
+    opacity: 1;
+    visibility: visible;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes suspense {
+  0% {
+    transform: scale(0.4);
+  }
+  20%,
+  60% {
+    transform: scale(0.9) rotate(-9deg);
+  }
+  40%,
+  80% {
+    transform: scale(1) rotate(9deg);
+  }
+  99% {
+    transform: scale(1.35);
+    visibility: visible;
+  }
+  100% {
+    transform: scale(1.35);
+    visibility: hidden;
+  }
+}
+
+.show-jump {
+  --reaction: jump 0.95s var(--reveal) backwards;
+  --wait: calc(var(--reveal) + 0.95s);
+}
+
+.show-splat {
+  --reaction: splat 0.95s var(--reveal) backwards;
+  --wait: calc(var(--reveal) + 0.95s);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }

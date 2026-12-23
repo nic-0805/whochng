@@ -14,6 +14,9 @@ export default defineConfig({
   failOnFlakyTests: CI,
   reporter: CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
 
+  // Longer than the 5 seconds a busy test machine once stood still for.
+  expect: { timeout: 10_000 },
+
   use: {
     ...devices['iPhone 13'],
     browserName: 'chromium',

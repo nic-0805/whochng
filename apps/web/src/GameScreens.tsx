@@ -3,13 +3,14 @@ import { characterFor } from './characters';
 import type { Game } from './lib/game';
 import { usePageColor } from './lib/usePageColor';
 import { useRoundToast } from './lib/useRoundToast';
+import { Awards } from './screens/Awards';
 import { History } from './screens/History';
 import { Settle } from './screens/Settle';
 import { Table } from './screens/Table';
 import { Screen, cx } from './ui';
 
 export type Tab = 'table' | 'history' | 'settle';
-export type GameView = { name: 'players' } | { name: Tab };
+export type GameView = { name: 'players' } | { name: 'awards' } | { name: Tab };
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'table', label: 'Table' },
@@ -17,30 +18,30 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'settle', label: 'Settle up' },
 ];
 
-/** The game itself: table, rounds, settling up. The same for one phone and for rooms. */
-export function GameScreens({
-  game,
-  view,
-  base,
-  navigate,
-  onToast,
-  onEndGame,
-}: {
+interface Props {
   game: Game;
-  view: Exclude<GameView, { name: 'players' }>;
   /** Where this game lives in the URL: "" or "r/BCDF/". */
   base: string;
   navigate: Navigate;
   onToast: (message: string) => void;
   onEndGame: (() => void) | null;
-}) {
-  const { session, room } = game;
+}
 
-  useRoundToast(session, game.access.meId, onToast);
+/** The game itself: table, rounds, settling up, awards. The same for one phone and for rooms. */
+export function GameScreens({ view, ...props }: Props & { view: Exclude<GameView, { name: 'players' }> }) {
+  const { game, base, navigate, onToast } = props;
+  useRoundToast(game.session, game.access.meId, onToast);
+  if (view.name === 'awards') {
+    return <Awards game={game} onDone={() => navigate(`${base}settle`, { replace: true })} onToast={onToast} />;
+  }
+  return <Tabs tab={view.name} {...props} />;
+}
+
+function Tabs({ game, tab, base, navigate, onToast, onEndGame }: Props & { tab: Tab }) {
+  const { session, room } = game;
   // Your phone is your colour. A shared one is the banker's.
   const face = session.players.find((p) => p.id === (game.access.meId ?? session.bankerId));
   usePageColor(characterFor(face?.mascot ?? '').color);
-  const tab = view.name;
   const flagged = session.rounds.filter((r) => r.flaggedBy.length > 0).length;
   return (
     <Screen className="pb-[calc(4.75rem+env(safe-area-inset-bottom))]">
@@ -64,7 +65,9 @@ export function GameScreens({
 
       {tab === 'table' && <Table game={game} onError={onToast} />}
       {tab === 'history' && <History game={game} onError={onToast} />}
-      {tab === 'settle' && <Settle game={game} onToast={onToast} onEndGame={onEndGame} />}
+      {tab === 'settle' && (
+        <Settle game={game} onToast={onToast} onEndGame={onEndGame} onAwards={() => navigate(`${base}awards`)} />
+      )}
 
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t-4 border-ink bg-cream px-3 pt-2">
         <ul className="mx-auto grid max-w-md grid-cols-3 gap-1.5">

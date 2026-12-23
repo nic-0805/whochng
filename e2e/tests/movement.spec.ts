@@ -76,3 +76,25 @@ test('a reaction never makes the page wider or longer than the phone', async ({ 
     }
   }
 });
+
+test("a double tap on Next award doesn't skip anyone, and the winner stays a secret at first", async ({ room }) => {
+  const [, alice, bob] = await room.start('Wei', 'Alice', 'Bob');
+  await alice.taps('Won');
+  await bob.taps('Lost');
+  await alice.sees(/^Last round: won/);
+  await alice.tap('Settle up');
+  await alice.tap(/^Tonight's awards/);
+
+  await expect(alice.page.getByRole('heading', { name: 'Walking ATM' })).toBeVisible();
+  await expect(alice.page.getByText('Bob', { exact: true })).toBeHidden();
+  await expect(alice.page.getByText('Bob', { exact: true })).toBeVisible();
+
+  // Two taps in the same place, as fast as a thumb can.
+  const next = alice.button('Next award');
+  await next.click({ trial: true });
+  const box = (await next.boundingBox())!;
+  await alice.page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, { delay: 40 });
+  await alice.sees('Award 2 of 2');
+  await alice.sees("That's you!");
+  await alice.sees('Award 2 of 2');
+});

@@ -1,7 +1,8 @@
 /** Pictures made on the phone: the results for the group chat, and a PayNow QR to pay from. */
-import { formatCents, sessionBalances, settle, type Cents, type Session } from '@whochng/core';
+import { formatCents, sessionAwards, sessionBalances, settle, type Cents, type Session } from '@whochng/core';
 import { encode } from 'uqr';
 import { GROUND, characterFor, characterImage, moodFor } from '../characters';
+import { TROPHIES, trophyImage } from '../characters/trophies';
 
 const COLOR = {
   ink: '#241611',
@@ -11,6 +12,7 @@ const COLOR = {
   sun: '#ffd23f',
   win: '#1b7333',
   lose: '#b7301d',
+  stage: '#3a2154',
 };
 const DISPLAY = "'Bagel Fat One', system-ui, sans-serif";
 const BODY = "'Balsamiq Sans', system-ui, sans-serif";
@@ -56,13 +58,7 @@ export async function resultsImage(session: Session): Promise<Blob> {
   ctx.rotate(-0.04);
   outlined(ctx, 'WhoChng?', 0, 0, { font: `120px ${DISPLAY}`, color: COLOR.sun });
   ctx.restore();
-  const rounds = `${session.rounds.length} ${session.rounds.length === 1 ? 'round' : 'rounds'}`;
-  const date = new Date(session.rounds.at(-1)?.playedAt ?? session.createdAt).toLocaleDateString('en-SG', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-  text(ctx, `${date} · ${rounds}`, MARGIN + 14, 232, { font: `700 40px ${BODY}`, color: COLOR.ink });
+  text(ctx, whenAndHowLong(session), MARGIN + 14, 232, { font: `700 40px ${BODY}`, color: COLOR.ink });
 
   // They stand on the first card: the happiest and the saddest.
   if (best && worst && best !== worst) {
@@ -120,6 +116,63 @@ export async function resultsImage(session: Session): Promise<Blob> {
   return toPng(canvas);
 }
 
+/** Everyone who won something, wanted or not. */
+export async function awardsImage(session: Session): Promise<Blob> {
+  const awards = sessionAwards(session);
+  const players = new Map(session.players.map((p) => [p.id, p]));
+  const TOP = 290;
+  const ROW = 232;
+  const GAP = 28;
+  const SIDE = 224;
+  const height = TOP + awards.length * (ROW + GAP) + 92;
+  const { canvas, ctx } = await newCanvas(WIDTH, height);
+  ctx.fillStyle = COLOR.stage;
+  ctx.fillRect(0, 0, WIDTH, height);
+
+  ctx.save();
+  ctx.translate(MARGIN + 6, 122);
+  ctx.rotate(-0.03);
+  outlined(ctx, "Tonight's awards", 0, 0, { font: `108px ${DISPLAY}`, color: COLOR.sun });
+  ctx.restore();
+  text(ctx, whenAndHowLong(session), MARGIN + 14, 222, { font: `700 40px ${BODY}`, color: COLOR.cream });
+
+  for (const [i, award] of awards.entries()) {
+    const winner = players.get(award.playerId)!;
+    const top = TOP + i * (ROW + GAP);
+    card(ctx, top, ROW);
+    // The winner, looking out of a window in their own colour.
+    ctx.save();
+    cardShape(ctx, top, ROW);
+    ctx.clip();
+    ctx.fillStyle = characterFor(winner.mascot).color;
+    ctx.fillRect(MARGIN, top, SIDE, ROW);
+    const portrait = { pose: TROPHIES[award.id].mood, faceOnly: true, width: SIDE };
+    ctx.drawImage(await characterImage(winner.mascot, portrait), MARGIN, top + (ROW - SIDE) / 2, SIDE, SIDE);
+    ctx.fillStyle = COLOR.ink;
+    ctx.fillRect(MARGIN + SIDE, top, 9, ROW);
+    ctx.restore();
+    cardShape(ctx, top, ROW);
+    ctx.stroke();
+
+    const trophy = await trophyImage(award.id, 168);
+    ctx.drawImage(trophy, WIDTH - MARGIN - 190, top + (ROW - trophy.height) / 2, trophy.width, trophy.height);
+    const left = MARGIN + SIDE + 36;
+    const room = WIDTH - MARGIN - 206 - left;
+    const font = fitFont(ctx, award.title, DISPLAY, 54, room);
+    text(ctx, award.title, left, top + 52, { font, color: COLOR.ink });
+    text(ctx, winner.name, left, top + 107, { font: `700 44px ${BODY}`, color: COLOR.ink, maxWidth: room });
+    const small = { font: `34px ${BODY}`, color: COLOR.inkSoft, maxWidth: room };
+    lines(ctx, award.reason, small.font, room, 2).forEach((l, n) => text(ctx, l, left, top + 154 + n * 40, small));
+  }
+  text(ctx, location.host, WIDTH / 2, height - 52, {
+    font: `700 36px ${BODY}`,
+    color: COLOR.cream,
+    align: 'center',
+    maxWidth: WIDTH - 2 * MARGIN,
+  });
+  return toPng(canvas);
+}
+
 /** A QR to save and open from a bank app, for when it's on the same phone you pay with. */
 export async function payNowImage(payload: string, to: string, amount: Cents): Promise<Blob> {
   const { canvas, ctx } = await newCanvas(900, 1120);
@@ -167,6 +220,16 @@ export async function shareImage(image: Blob, filename: string): Promise<'shared
 
 // ---------------------------------------------------------------------------
 
+/** "6 Feb 2027 · 42 rounds" */
+function whenAndHowLong(session: Session): string {
+  const date = new Date(session.rounds.at(-1)?.playedAt ?? session.createdAt).toLocaleDateString('en-SG', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  return `${date} · ${session.rounds.length} ${session.rounds.length === 1 ? 'round' : 'rounds'}`;
+}
+
 async function newCanvas(width: number, height: number) {
   // A canvas doesn't wait for web fonts by itself.
   await Promise.all([`40px ${DISPLAY}`, `40px ${BODY}`, `700 40px ${BODY}`].map((f) => document.fonts.load(f))).catch(
@@ -200,13 +263,36 @@ function text(ctx: CanvasRenderingContext2D, value: string, x: number, y: number
   ctx.fillText(shown, x, y);
 }
 
+/** The biggest font, up to `size`, that fits the text on one line. */
+function fitFont(ctx: CanvasRenderingContext2D, value: string, family: string, size: number, width: number): string {
+  ctx.font = `${size}px ${family}`;
+  return `${Math.min(size, Math.floor((size * width) / ctx.measureText(value).width))}px ${family}`;
+}
+
+/** Break text between words. Whatever doesn't fit stays on the last line, for text() to cut off. */
+function lines(ctx: CanvasRenderingContext2D, value: string, font: string, width: number, most: number): string[] {
+  ctx.font = font;
+  const out = [''];
+  for (const word of value.split(' ')) {
+    const longer = `${out.at(-1)} ${word}`.trim();
+    if (ctx.measureText(longer).width <= width || out.length === most || out.at(-1) === '')
+      out[out.length - 1] = longer;
+    else out.push(word);
+  }
+  return out;
+}
+
 function heading(ctx: CanvasRenderingContext2D, value: string, x: number, y: number): void {
   text(ctx, value, x, y, { font: `60px ${DISPLAY}`, color: COLOR.ink });
 }
 
-function card(ctx: CanvasRenderingContext2D, top: number, height: number): void {
+function cardShape(ctx: CanvasRenderingContext2D, top: number, height: number): void {
   ctx.beginPath();
   ctx.roundRect(MARGIN, top, WIDTH - 2 * MARGIN, height, [58, 46, 62, 44]);
+}
+
+function card(ctx: CanvasRenderingContext2D, top: number, height: number): void {
+  cardShape(ctx, top, height);
   ctx.fillStyle = COLOR.cream;
   ctx.fill();
   ctx.lineWidth = 9;
