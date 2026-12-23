@@ -19,9 +19,13 @@ test('long names and big amounts stay on the screen', async ({ room }) => {
   await player.sees(/^Last round: won \$350$/);
   for (const phone of [banker, player]) {
     await phone.page.setViewportSize({ width: 320, height: 568 });
-    for (const tab of ['Table', 'Rounds', 'Settle up', /^Room/]) {
+    for (const tab of ['Table', 'Rounds', 'Settle up']) {
       await phone.tap(tab);
+      await expect(phone.button(tab)).toHaveAttribute('aria-current', 'page');
       await phone.fitsTheScreen();
     }
+    await phone.tap(/^Room/);
+    await phone.sees('Players (2)');
+    await phone.fitsTheScreen();
   }
 });

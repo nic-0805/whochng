@@ -69,7 +69,8 @@ test('the back button leaves the awards, and everything fits on the smallest pho
   await player.page.setViewportSize({ width: 320, height: 568 });
   await player.tap('Settle up');
   await player.tap(/^Tonight's awards/);
-  for (const next of ['Next award', 'Next award', 'See all the awards']) {
+  for (const [i, next] of ['Next award', 'Next award', 'See all the awards'].entries()) {
+    await player.sees(`Award ${i + 1} of 3`);
     await player.fitsTheScreen();
     // Nobody should have to scroll to see who it is, or to go on.
     expect(await player.page.evaluate(() => document.documentElement.scrollHeight)).toBe(568);
