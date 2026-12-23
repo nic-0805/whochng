@@ -91,7 +91,12 @@ export function GameScreens({
                 </span>
                 <span>
                   {t.label}
-                  {t.id === 'history' && flagged > 0 && <span aria-label={`${flagged} flagged`}> 🚩</span>}
+                  {t.id === 'history' && flagged > 0 && (
+                    <>
+                      {' '}
+                      <span aria-label={`${flagged} flagged`}>🚩</span>
+                    </>
+                  )}
                 </span>
               </button>
             </li>

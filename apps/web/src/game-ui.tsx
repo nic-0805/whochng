@@ -31,6 +31,9 @@ export function resultLabel(entry: Omit<RoundEntry, 'playerId'>): string {
 /**
  * How did it go? One tap for a normal round. For a special hand, tap its payout first
  * and the two big buttons change to match.
+ *
+ * The payout stays chosen after a tap. The buttons are live until the room answers, so going
+ * back to 1x would turn the second half of a double tap into a different result.
  */
 export function ResultPad({
   bet,
@@ -45,10 +48,7 @@ export function ResultPad({
   onPick: (outcome: Outcome, times: number) => void;
 }) {
   const [times, setTimes] = useState(1);
-  const pick = (outcome: Outcome) => {
-    onPick(outcome, outcome === 'draw' ? 1 : times);
-    setTimes(1);
-  };
+  const pick = (outcome: Outcome) => onPick(outcome, outcome === 'draw' ? 1 : times);
   const big =
     'grid min-h-20 place-content-center rounded-3xl px-2 text-center font-display transition active:scale-[0.97] disabled:opacity-40';
   const small =

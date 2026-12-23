@@ -178,6 +178,7 @@ function MyCard({
         <p className="py-4 text-center text-ink-soft">This round has started. You're in from the next one.</p>
       ) : (
         <ResultPad
+          key={open.id} // every round starts at 1x again
           bet={me.bet}
           rules={session.rules}
           disabled={disabled}

@@ -57,6 +57,21 @@ test('a double tap on the last result counts once', async ({ room }) => {
   await expect(wei.round(1)).not.toContainText('edited');
 });
 
+test('a double tap on a 2x win stays 2x, however slow the room is to answer', async ({ room }) => {
+  const [, alice, bob] = await room.start('Wei', 'Alice', 'Bob');
+  alice.signal = 'cannot hear';
+  await alice.taps('Won', '2x');
+  await alice.taps('Won');
+  await expect.poll(() => alice.sent.filter((message) => message.includes('setResults'))).toHaveLength(2);
+
+  await alice.losesConnection();
+  await alice.getsSignalBack();
+  await bob.taps('Won');
+  await alice.sees('Round 1 · You won $2');
+  // The payout was only for that round: the next one starts at 1x again.
+  await expect(alice.button(/^Won/)).toContainText('+$1');
+});
+
 test("a second tap just after the round ends doesn't land in the next one", async ({ room }) => {
   const [wei, alice] = await room.start('Wei', 'Alice');
   const won = alice.button(/^Won/);
