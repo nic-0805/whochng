@@ -2,7 +2,7 @@
   "name": "@whochng/core",
   "version": "0.1.0",
   "private": true,
-  "description": "Rules engine, ledger and settlement for WhoChng. Pure functions, no I/O.",
+  "description": "Rounds, ledger and settlement for WhoChng. Pure functions, no I/O.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

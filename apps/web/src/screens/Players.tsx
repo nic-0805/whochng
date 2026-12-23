@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAX_PLAYERS, formatCents, type Player } from '@whochng/core';
+import { MAX_PLAYERS, formatCents, hasResults, type Player } from '@whochng/core';
 import { SeatForm } from '../SeatForm';
 import type { Game } from '../lib/game';
 import { newId } from '../lib/useLocalGame';
@@ -10,7 +10,7 @@ import { RulesSheet, rulesSummary } from './RulesSheet';
 export function Players({ game, onDone, onBack }: { game: Game; onDone: () => void; onBack: () => void }) {
   const { session } = game;
   const [rulesOpen, setRulesOpen] = useState(false);
-  const started = session.rounds.length > 0;
+  const started = hasResults(session);
   const enough = session.players.length >= 2;
 
   return (

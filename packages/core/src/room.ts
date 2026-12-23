@@ -5,19 +5,23 @@
  * acts for themselves, so every action is checked against who sent it:
  *
  *   host    created the room. Sets the rules, and backs up a banker whose phone died.
- *   banker  deals, enters results, passes the bank, sets the bet limits.
- *   player  sets their own bet, sits out, and can flag a round that looks wrong.
+ *   player  taps their own result, sets their own bet, sits out, flags a wrong round.
+ *   banker  can also tap for anyone who forgot, passes the bank, sets the bet limits.
  *
  * The server enforces this with `applyRoomAction`. The app uses the same `accessFor`
  * to decide which buttons to show, so the two can't disagree.
  */
-import type { BlackjackRules } from './blackjack/rules.js';
 import type { PlayerId } from './ledger.js';
+import { formatCents } from './money.js';
+import { entryAmount } from './round.js';
+import { SPECIAL_KINDS, type HouseRules } from './rules.js';
 import {
   SessionError,
   applyAction,
   createSession,
   findPlayer,
+  isMidRound,
+  waitingFor,
   type RecordedRound,
   type Session,
   type SessionAction,
@@ -29,15 +33,11 @@ export const ROOM_CODE_LENGTH = 4;
 /** Far beyond any real night; keeps a room from growing without limit. */
 export const MAX_ROUNDS = 500;
 
-/**
- * lobby    people are still joining
- * betting  players can change their bets
- * dealt    cards are out and bets are locked until the banker saves the round
- */
-export type RoomPhase = 'lobby' | 'betting' | 'dealt';
+/** lobby: people are still joining, and the host hasn't started the game. */
+export type RoomPhase = 'lobby' | 'playing';
 
 export interface Room {
-  version: 1;
+  version: 2;
   code: string;
   hostId: PlayerId | null;
   phase: RoomPhase;
@@ -47,8 +47,6 @@ export interface Room {
 export type RoomAction =
   | Exclude<SessionAction, { type: 'addPlayer' }>
   | { type: 'startGame' }
-  | { type: 'lockBets' }
-  | { type: 'unlockBets' }
   | { type: 'setHost'; playerId: PlayerId }
   | { type: 'claimHost' };
 
@@ -60,7 +58,7 @@ export interface ActionContext {
 }
 
 export function createRoom(code: string, now: number): Room {
-  return { version: 1, code, hostId: null, phase: 'lobby', session: createSession(now) };
+  return { version: 2, code, hostId: null, phase: 'lobby', session: createSession(now) };
 }
 
 /** Tidy up a typed code (" bc-df " → "BCDF"). Returns null if it can't be a room code. */
@@ -71,8 +69,8 @@ export function normalizeRoomCode(input: string): string | null {
 }
 
 /** Seat a new player. The first person in becomes the host. */
-export function joinRoom(room: Room, player: { id: PlayerId; name: string; mascot: string }): Room {
-  const session = applyAction(room.session, { type: 'addPlayer', ...player });
+export function joinRoom(room: Room, player: { id: PlayerId; name: string; mascot: string }, now: number): Room {
+  const session = applyAction(room.session, { type: 'addPlayer', ...player }, now);
   return { ...room, session, hostId: room.hostId ?? player.id };
 }
 
@@ -93,7 +91,7 @@ export function accessFor(room: Room, id: PlayerId): Access {
   return { meId: id, isHost: room.hostId === id, isBanker: room.session.bankerId === id };
 }
 
-/** Deal, enter results and move the bank. The host can step in for a banker whose phone died. */
+/** Tap results for anyone and move the bank. The host can step in for a banker whose phone died. */
 export function canRunRounds(access: Access): boolean {
   return access.isBanker || access.isHost;
 }
@@ -116,6 +114,22 @@ export function canFixRound(access: Access, recorded: RecordedRound): boolean {
   return canRunRounds(access) || access.meId === recorded.round.bankerId;
 }
 
+/**
+ * Tap or change someone's result. Your own: in the round being played, and in the one that
+ * just finished, because the last person to tap ends the round. Anyone else's: see above.
+ */
+export function canSetResult(access: Access, session: Session, roundId: string, playerId: PlayerId): boolean {
+  const recorded = session.rounds.find((r) => r.id === roundId);
+  const recent = !recorded || recorded === session.rounds.at(-1);
+  if (recent && canActFor(access, playerId)) return true;
+  return recorded ? canFixRound(access, recorded) : canRunRounds(access);
+}
+
+/** Your bet stays put from the first result of a round until yours is in. */
+export function betIsFixed(session: Session, playerId: PlayerId): boolean {
+  return isMidRound(session) && waitingFor(session).some((p) => p.id === playerId);
+}
+
 // ---------------------------------------------------------------------------
 
 export function applyRoomAction(room: Room, action: RoomAction, context: ActionContext): Room {
@@ -126,26 +140,17 @@ export function applyRoomAction(room: Room, action: RoomAction, context: ActionC
   const allow = (allowed: boolean, message: string) => {
     if (!allowed) fail(message);
   };
-  const notMidRound = () => {
-    if (room.phase === 'dealt') fail('Finish this round first');
+  const run = (sessionAction: SessionAction): Room => {
+    const next = applyAction(session, sessionAction, now);
+    return next === session ? room : { ...room, session: next };
   };
-  const run = (sessionAction: SessionAction): Room => ({ ...room, session: applyAction(session, sessionAction) });
 
   switch (action.type) {
     case 'startGame':
       allow(access.isHost, 'Only the host can start the game');
       if (room.phase !== 'lobby') return room;
       if (session.players.length < 2) fail('Need at least 2 players to start');
-      return { ...room, phase: 'betting' };
-
-    case 'lockBets':
-      allow(canRunRounds(access), 'Only the banker can lock the bets');
-      if (room.phase === 'lobby') fail('The game has not started yet');
-      return { ...room, phase: 'dealt' };
-
-    case 'unlockBets':
-      allow(canRunRounds(access), 'Only the banker can open the bets again');
-      return room.phase === 'dealt' ? { ...room, phase: 'betting' } : room;
+      return { ...room, phase: 'playing' };
 
     case 'setHost':
       allow(access.isHost, 'Only the host can pick a new host');
@@ -165,7 +170,6 @@ export function applyRoomAction(room: Room, action: RoomAction, context: ActionC
 
     case 'removePlayer': {
       allow(canRemove(access, action.id), 'Only the host can remove other players');
-      notMidRound();
       const next = run(action);
       const { players } = next.session;
       const hostGone = room.hostId === action.id;
@@ -179,12 +183,11 @@ export function applyRoomAction(room: Room, action: RoomAction, context: ActionC
 
     case 'setBet':
       allow(canActFor(access, action.playerId), 'You can only change your own bet');
-      if (room.phase === 'dealt') fail('Bets are locked for this round');
+      if (betIsFixed(session, action.playerId)) fail('Results are coming in. Change your bet after this round.');
       return run(action);
 
     case 'setSittingOut':
       allow(canActFor(access, action.playerId) || canRunRounds(access), 'You can only sit out for yourself');
-      notMidRound();
       return run(action);
 
     case 'setRules':
@@ -193,7 +196,7 @@ export function applyRoomAction(room: Room, action: RoomAction, context: ActionC
       } else {
         allow(rulesAccess(access) === 'all', 'Only the host can change the house rules');
       }
-      notMidRound();
+      if (isMidRound(session)) fail('Finish this round first');
       return run(action);
 
     case 'setSettings':
@@ -203,24 +206,35 @@ export function applyRoomAction(room: Room, action: RoomAction, context: ActionC
     case 'setBanker':
     case 'passBank':
       allow(canRunRounds(access), 'Only the banker can pass the bank');
-      notMidRound();
       return run(action);
 
-    case 'recordRound':
-      allow(canRunRounds(access), 'Only the banker can enter results');
-      // A phone that lost signal mid-save will send the same round again.
-      if (session.rounds.some((r) => r.id === action.id)) return room;
-      if (room.phase !== 'dealt') fail('This round was already saved, or the bets were never locked');
-      if (session.rounds.length >= MAX_ROUNDS) fail(`A room can hold at most ${MAX_ROUNDS} rounds`);
-      return { ...run({ ...action, at: now }), phase: 'betting' };
+    case 'setResults': {
+      if (room.phase === 'lobby') fail('The game has not started yet');
+      const recorded = session.rounds.find((r) => r.id === action.roundId);
+      for (const { playerId, bet } of action.results) {
+        const message = recorded ? 'Only the banker can change a past round' : 'You can only tap your own result';
+        allow(canSetResult(access, session, action.roundId, playerId), message);
+        if (bet !== undefined && recorded)
+          allow(canFixRound(access, recorded), 'Only the banker can change a past bet');
+      }
+      if (!recorded && session.rounds.length >= MAX_ROUNDS) fail(`A room can hold at most ${MAX_ROUNDS} rounds`);
+      return run(action);
+    }
 
-    case 'editRound':
+    case 'clearResult': {
+      const recorded = session.rounds.find((r) => r.id === action.roundId);
+      if (recorded) allow(canFixRound(access, recorded), 'Only the banker can change a past round');
+      else
+        allow(canSetResult(access, session, action.roundId, action.playerId), 'You can only take back your own result');
+      return run(action);
+    }
+
     case 'deleteRound':
     case 'clearFlags': {
       const recorded = session.rounds.find((r) => r.id === action.id);
       if (!recorded) fail('That round no longer exists');
       allow(canFixRound(access, recorded), 'Only the banker can change a past round');
-      return run(action.type === 'editRound' ? { ...action, at: now } : action);
+      return run(action);
     }
 
     case 'flagRound':
@@ -239,10 +253,6 @@ export function describeChange(before: Room, after: Room, action: RoomAction, ac
   switch (action.type) {
     case 'startGame':
       return `Game on! ${name(after.session.bankerId)} has the bank`;
-    case 'lockBets':
-      return 'Bets locked. Good luck!';
-    case 'unlockBets':
-      return 'Bets are open again';
     case 'setHost':
     case 'claimHost':
       return before.hostId === after.hostId ? null : `${name(after.hostId)} is now the host`;
@@ -254,8 +264,25 @@ export function describeChange(before: Room, after: Room, action: RoomAction, ac
     case 'setRules':
     case 'setSettings':
       return `${actor} changed the house rules`;
-    case 'editRound':
-      return `${actor} edited round ${roundNumber(action.id)}`;
+    case 'setBet': {
+      const bet = formatCents(action.bet);
+      return isMidRound(after.session) ? `${actor}'s next bet is ${bet}` : `${actor} changed their bet to ${bet}`;
+    }
+    case 'setResults': {
+      // Taps in the open round show up on the table by themselves. Changing the past is news.
+      const changed = after.session.rounds.find((r) => r.id === action.roundId);
+      if (!changed || roundNumber(action.roundId) === undefined) return null;
+      const entry = changed.round.entries.find((e) => e.playerId === action.results[0]?.playerId);
+      if (!entry || action.results.length > 1) return `${actor} edited round ${changed.number}`;
+      const whose = entry.playerId === actorId ? 'their' : `${name(entry.playerId)}'s`;
+      const result =
+        entry.outcome === 'draw' ? 'draw' : `${entry.outcome} ${formatCents(Math.abs(entryAmount(entry)))}`;
+      return `${actor} changed ${whose} round ${changed.number} result: ${result}`;
+    }
+    case 'clearResult': {
+      const number = roundNumber(action.roundId);
+      return number === undefined ? null : `${actor} took ${name(action.playerId)} out of round ${number}`;
+    }
     case 'deleteRound':
       return `${actor} deleted round ${roundNumber(action.id)}`;
     case 'flagRound':
@@ -265,16 +292,11 @@ export function describeChange(before: Room, after: Room, action: RoomAction, ac
   }
 }
 
-function onlyBetLimitsDiffer(a: BlackjackRules, b: BlackjackRules): boolean {
-  const { minBet: _a1, maxBet: _a2, specials: aSpecials, ...restA } = a;
-  const { minBet: _b1, maxBet: _b2, specials: bSpecials, ...restB } = b;
-  const same = (x: object, y: object) =>
-    Object.keys(x).every((key) => x[key as keyof typeof x] === y[key as keyof typeof y]);
-  return (
-    same(restA, restB) &&
-    Object.keys(aSpecials).every((kind) =>
-      same(aSpecials[kind as keyof typeof aSpecials], bSpecials[kind as keyof typeof bSpecials]),
-    )
+function onlyBetLimitsDiffer(a: HouseRules, b: HouseRules): boolean {
+  return SPECIAL_KINDS.every(
+    (kind) =>
+      a.specials[kind].enabled === b.specials[kind].enabled &&
+      a.specials[kind].multiplier === b.specials[kind].multiplier,
   );
 }
 

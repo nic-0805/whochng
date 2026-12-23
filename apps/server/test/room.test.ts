@@ -5,6 +5,7 @@ import {
   PING,
   PONG,
   sessionBalances,
+  type Outcome,
   type RoomAction,
   type SeatCredentials,
   type ServerMessage,
@@ -112,12 +113,11 @@ async function startedGame() {
   return { wei, jiaHui, weiPhone, jiaHuiPhone };
 }
 
-const results = (playerId: string): RoomAction => ({
-  type: 'recordRound',
-  id: 'round-1',
-  at: 0,
-  bankerHand: { kind: 'total', total: 18 },
-  entries: [{ playerId, bet: 100, hand: { kind: 'banLuck' } }],
+/** A tap. Rounds are numbered from "1". */
+const tap = (playerId: string, outcome: Outcome, times = 1, roundId = '1'): RoomAction => ({
+  type: 'setResults',
+  roundId,
+  results: [{ playerId, outcome, times }],
 });
 
 describe('joining', () => {
@@ -169,28 +169,40 @@ describe('joining', () => {
 });
 
 describe('playing together', () => {
-  it('everyone sees a saved round straight away', async () => {
+  it('everyone sees a tap straight away, and the last one ends the round', async () => {
     const { wei, jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    const marcus = await join(wei.code, 'Marcus');
+    const marcusPhone = await Phone.connect(marcus);
     expect(await jiaHuiPhone.act({ type: 'setBet', playerId: jiaHui.playerId, bet: 500 })).toBeNull();
-    await vi.waitFor(() => expect(weiPhone.latest!.room.session.players[1]!.bet).toBe(500));
+    await vi.waitFor(() => expect(weiPhone.notices).toContain('Jia Hui changed their bet to $5'));
+    expect(jiaHuiPhone.notices).not.toContain('Jia Hui changed their bet to $5');
 
-    await weiPhone.act({ type: 'lockBets' });
-    await vi.waitFor(() => expect(jiaHuiPhone.notices).toContain('Bets locked. Good luck!'));
-    expect(weiPhone.notices).not.toContain('Bets locked. Good luck!');
-
-    expect(await weiPhone.act(results(jiaHui.playerId))).toBeNull();
+    expect(await jiaHuiPhone.act(tap(jiaHui.playerId, 'won', 2))).toBeNull();
     await vi.waitFor(() => {
-      const balances = sessionBalances(jiaHuiPhone.latest!.room.session);
-      expect(balances.get(jiaHui.playerId)).toBe(200);
-      expect(balances.get(wei.playerId)).toBe(-200);
+      const balances = sessionBalances(weiPhone.latest!.room.session);
+      expect(balances.get(jiaHui.playerId)).toBe(1000);
+      expect(balances.get(wei.playerId)).toBe(-1000);
     });
+    expect(weiPhone.latest!.room.session.rounds).toHaveLength(0);
+
+    expect(await marcusPhone.act(tap(marcus.playerId, 'lost'))).toBeNull();
+    await vi.waitFor(() => expect(weiPhone.latest!.room.session.rounds).toHaveLength(1));
+    expect(weiPhone.latest!.room.session.open.id).toBe('2');
+  });
+
+  it('two people tapping the same result at once counts once', async () => {
+    const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    await Promise.all([jiaHuiPhone.act(tap(jiaHui.playerId, 'won')), weiPhone.act(tap(jiaHui.playerId, 'won'))]);
+    await vi.waitFor(() => expect(weiPhone.latest!.room.session.rounds).toHaveLength(1));
+    expect(weiPhone.latest!.room.session.rounds[0]!.editedAt).toBeNull();
+    expect(weiPhone.latest!.room.session.open.entries).toEqual([]);
   });
 
   it('refuses things that person may not do, and changes nothing', async () => {
-    const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
-    await weiPhone.act({ type: 'lockBets' });
-    expect(await jiaHuiPhone.act(results(jiaHui.playerId))).toBe('Only the banker can enter results');
-    expect(jiaHuiPhone.latest!.room.session.rounds).toHaveLength(0);
+    const { wei, jiaHuiPhone } = await startedGame();
+    const marcus = await join(wei.code, 'Marcus');
+    expect(await jiaHuiPhone.act(tap(marcus.playerId, 'lost'))).toBe('You can only tap your own result');
+    expect(jiaHuiPhone.latest!.room.session.open.entries).toHaveLength(0);
   });
 
   it('hangs up on messages that make no sense', async () => {
@@ -237,10 +249,9 @@ describe('PayNow numbers', () => {
     // Nobody owes Jia Hui anything yet.
     expect(everything.join()).not.toContain('91234567');
 
-    await weiPhone.act({ type: 'lockBets' });
-    await weiPhone.act(results(jiaHui.playerId));
+    await weiPhone.act(tap(jiaHui.playerId, 'won'));
     await vi.waitFor(() => expect(weiPhone.latest!.payNow).toEqual({ [jiaHui.playerId]: '91234567' }));
-    await vi.waitFor(() => expect(marcusPhone.latest!.room.session.rounds).toHaveLength(1));
+    await vi.waitFor(() => expect(marcusPhone.latest!.room.session.open.entries).toHaveLength(1));
     expect(everything[1]!.join()).not.toContain('91234567');
 
     await jiaHuiPhone.setPayNow(null);
@@ -270,7 +281,7 @@ describe('bad connections', () => {
     jiaHuiPhone.hangUp();
     await vi.waitFor(() => expect(weiPhone.latest!.online).not.toContain(jiaHui.playerId));
     const back = await Phone.connect(jiaHui);
-    expect(back.latest!.room.phase).toBe('betting');
+    expect(back.latest!.room.phase).toBe('playing');
     await vi.waitFor(() => expect(weiPhone.latest!.online).toContain(jiaHui.playerId));
   });
 
@@ -291,15 +302,30 @@ describe('bad connections', () => {
 
   it('survives the server putting the room to sleep mid-round', async () => {
     const { wei, jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
-    await weiPhone.act({ type: 'lockBets' });
+    const marcus = await join(wei.code, 'Marcus');
+    await jiaHuiPhone.act(tap(jiaHui.playerId, 'won'));
     await evictDurableObject(env.ROOMS.getByName(wei.code));
     // Same sockets, no reconnecting: the phones never notice.
-    expect(await weiPhone.act(results(jiaHui.playerId))).toBeNull();
+    expect(await weiPhone.act(tap(marcus.playerId, 'lost'))).toBeNull();
     await vi.waitFor(() => expect(jiaHuiPhone.latest!.room.session.rounds).toHaveLength(1));
   });
 });
 
 describe('cleaning up', () => {
+  it('drops rooms saved by an older version, phone numbers included', async () => {
+    const { code } = await createRoom();
+    const room = env.ROOMS.getByName(code);
+    await runInDurableObject(room, (_instance, state) => {
+      state.storage.kv.put('room', { version: 1 });
+      state.storage.kv.put('payNow', { someone: '91234567' });
+    });
+    await evictDurableObject(room);
+    expect((await SELF.fetch(`${API}/${code}`)).status).toBe(404);
+    await runInDurableObject(room, (_instance, state) => {
+      expect(JSON.stringify([...state.storage.kv.list()])).not.toContain('91234567');
+    });
+  });
+
   it('forgets the room a day after the last activity', async () => {
     const { wei, weiPhone } = await startedGame();
     const room = env.ROOMS.getByName(wei.code);

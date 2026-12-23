@@ -1,17 +1,16 @@
 import { useState } from 'react';
 import {
   formatCents,
+  SPECIAL_KINDS,
   parseDollars,
   rulesAccess,
-  type BlackjackRules,
+  type HouseRules,
   type Session,
   type SpecialKind,
 } from '@whochng/core';
 import { SPECIAL_LABELS } from '../game-ui';
 import type { Game } from '../lib/game';
 import { Button, Sheet, Stepper, Toggle } from '../ui';
-
-const SPECIAL_ORDER: SpecialKind[] = ['banLuck', 'banBan', 'triple7', 'fiveCard', 'fiveCard21'];
 
 const SPECIAL_HINTS: Record<SpecialKind, string> = {
   banLuck: 'Ace + 10, J, Q or K',
@@ -21,15 +20,12 @@ const SPECIAL_HINTS: Record<SpecialKind, string> = {
   fiveCard21: '5 cards, exactly 21 (extra rule)',
 };
 
-/** One line summary of the house rules, e.g. "Ban Luck 2x · 777 7x · Run at 15 · Min bet $1". */
+/** One line summary of the house rules, e.g. "Ban Luck 2x · 777 7x · Min bet $1". */
 export function rulesSummary(session: Session): string {
   const { rules, settings } = session;
-  const parts = SPECIAL_ORDER.filter((k) => rules.specials[k].enabled).map(
+  const parts = SPECIAL_KINDS.filter((k) => rules.specials[k].enabled).map(
     (k) => `${SPECIAL_LABELS[k]} ${rules.specials[k].multiplier}x`,
   );
-  if (rules.playerCanRun) parts.push('Run at 15');
-  if (rules.bankerCanRun) parts.push('Banker can run');
-  parts.push(rules.allowStandUnderMin ? `Can stand under ${rules.minStand}` : `Stand on ${rules.minStand}+`);
   parts.push(`Min bet ${formatCents(rules.minBet)}`);
   if (rules.maxBet !== null) parts.push(`Max ${formatCents(rules.maxBet)}`);
   if (settings.autoRotateEvery !== null) parts.push(`Bank rotates every ${settings.autoRotateEvery}`);
@@ -48,7 +44,7 @@ function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
   const { session, dispatch } = game;
   // In a room, a banker who isn't the host only controls the bet limits.
   const everything = rulesAccess(game.access) === 'all';
-  const [rules, setRules] = useState<BlackjackRules>(session.rules);
+  const [rules, setRules] = useState<HouseRules>(session.rules);
   const [rotate, setRotate] = useState<number | null>(session.settings.autoRotateEvery);
   const [minBetText, setMinBetText] = useState(formatCents(session.rules.minBet).slice(1));
   const [maxBetText, setMaxBetText] = useState(
@@ -56,7 +52,7 @@ function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
   );
   const [error, setError] = useState<string | null>(null);
 
-  const setSpecial = (kind: SpecialKind, patch: Partial<BlackjackRules['specials'][SpecialKind]>) =>
+  const setSpecial = (kind: SpecialKind, patch: Partial<HouseRules['specials'][SpecialKind]>) =>
     setRules((r) => ({ ...r, specials: { ...r.specials, [kind]: { ...r.specials[kind], ...patch } } }));
 
   const save = async () => {
@@ -77,16 +73,17 @@ function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
     <div className="grid grid-cols-1 gap-5 pb-2">
       {session.rounds.length > 0 && (
         <p className="rounded-2xl bg-gold-soft/60 p-3 text-sm">
-          Changes apply from the next round. Rounds already played keep the rules they were played with.
+          Changes apply from the next round. Rounds already played stay as they are.
         </p>
       )}
 
       {everything && (
         <>
           <section>
-            <h3 className="mb-1 font-display text-lg font-bold">Special hands</h3>
+            <h3 className="font-display text-lg font-bold">Special hands</h3>
+            <p className="mb-1 text-sm text-ink-soft">What each one pays. The same goes for the banker's hand.</p>
             <ul className="divide-y divide-line">
-              {SPECIAL_ORDER.map((kind) => (
+              {SPECIAL_KINDS.map((kind) => (
                 <li key={kind} className="flex items-center gap-2">
                   <div className="flex-1">
                     <Toggle
@@ -109,38 +106,6 @@ function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
                 </li>
               ))}
             </ul>
-          </section>
-
-          <section>
-            <h3 className="mb-1 font-display text-lg font-bold">Running and standing</h3>
-            <Toggle
-              label="Players can run at 15"
-              hint="On their first 2 cards, walk away with no win or loss"
-              checked={rules.playerCanRun}
-              onChange={(playerCanRun) => setRules((r) => ({ ...r, playerCanRun }))}
-            />
-            <Toggle
-              label="Banker can run at 15"
-              hint="Extra rule: the whole round is cancelled"
-              checked={rules.bankerCanRun}
-              onChange={(bankerCanRun) => setRules((r) => ({ ...r, bankerCanRun }))}
-            />
-            <div className="flex items-center justify-between py-2.5">
-              <span className="font-semibold">Minimum to stand</span>
-              <Stepper
-                label="minimum to stand"
-                value={rules.minStand}
-                min={12}
-                max={21}
-                onChange={(minStand) => setRules((r) => ({ ...r, minStand }))}
-              />
-            </div>
-            <Toggle
-              label={`Can stand under ${rules.minStand}`}
-              hint="Extra rule: low totals count like any other"
-              checked={rules.allowStandUnderMin}
-              onChange={(allowStandUnderMin) => setRules((r) => ({ ...r, allowStandUnderMin }))}
-            />
           </section>
         </>
       )}

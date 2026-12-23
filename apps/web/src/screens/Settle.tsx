@@ -2,8 +2,11 @@ import { useCallback, useState } from 'react';
 import {
   formatCents,
   formatMobile,
+  hasResults,
+  isMidRound,
   sessionBalances,
   settle,
+  waitingFor,
   type Player,
   type Session,
   type Transfer,
@@ -20,7 +23,7 @@ export function summaryText(session: Session): string {
   const balances = [...sessionBalances(session)].sort((a, b) => b[1] - a[1]);
   const payments = settle(sessionBalances(session));
   const lines = [
-    `WhoChng? 🧧 ${session.rounds.length} rounds`,
+    `WhoChng? · ${session.rounds.length} ${session.rounds.length === 1 ? 'round' : 'rounds'}`,
     '',
     ...balances.map(([id, cents]) => `${names.get(id)}: ${formatCents(cents, { signed: true })}`),
     '',
@@ -71,7 +74,7 @@ export function Settle({
         <h2 className="mb-2 font-display text-xl font-extrabold">Who pays whom</h2>
         {payments.length === 0 ? (
           <p className="py-3 text-center text-ink-soft">
-            {session.rounds.length === 0 ? 'Play a round first.' : 'Everyone is even. Huat ah! 🎉'}
+            {hasResults(session) ? 'Everyone is even. Huat ah!' : 'Play a round first.'}
           </p>
         ) : (
           <ul className="grid gap-2">
@@ -91,8 +94,12 @@ export function Settle({
         )}
         {payments.length > 0 && (
           <p className="mt-3 text-center text-xs text-ink-soft">
-            {payments.length === 1 ? '1 payment settles' : `${payments.length} payments settle`} everything. Pay after
-            the last round, because this changes as you play.
+            {payments.length === 1 ? '1 payment settles' : `${payments.length} payments settle`} everything.{' '}
+            {isMidRound(session)
+              ? `Still waiting for ${waitingFor(session)
+                  .map((p) => p.name)
+                  .join(', ')}, so this may change.`
+              : 'Pay after the last round, because this changes as you play.'}
           </p>
         )}
       </Card>
@@ -136,7 +143,7 @@ export function Settle({
           variant="gold"
           className="text-base"
           onClick={() => setSheet({ name: 'share' })}
-          disabled={session.rounds.length === 0}
+          disabled={!hasResults(session)}
         >
           Share results
         </Button>

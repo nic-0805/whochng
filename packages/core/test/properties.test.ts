@@ -1,94 +1,113 @@
 /**
  * Property-based tests: instead of hand-picked examples, fast-check generates
- * thousands of random sessions and checks that the core promises always hold.
+ * thousands of random nights and checks that the core promises always hold.
  */
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_RULES,
+  SessionError,
+  applyAction,
   balancesFromTransfers,
-  roundTransfers,
+  createSession,
+  sessionBalances,
   settle,
   sumBalances,
-  type BlackjackRound,
-  type BlackjackRules,
-  type Hand,
+  waitingFor,
+  type Outcome,
+  type Session,
+  type SessionAction,
 } from '../src/index.js';
 
 const PLAYERS = ['ah-beng', 'jiahui', 'marcus', 'priya', 'siti', 'wei'];
+const player = fc.constantFrom(...PLAYERS);
+const outcome = fc.constantFrom<Outcome>('won', 'lost', 'draw');
+const times = fc.constantFrom(1, 1, 1, 2, 3, 7);
 
-const hand: fc.Arbitrary<Hand> = fc.oneof(
-  fc.integer({ min: 4, max: 21 }).map((total): Hand => ({ kind: 'total', total })),
-  fc.constantFrom<Hand>(
-    { kind: 'bust' },
-    { kind: 'normal' },
-    { kind: 'run' },
-    { kind: 'banBan' },
-    { kind: 'banLuck' },
-    { kind: 'triple7' },
-    { kind: 'fiveCard' },
-    { kind: 'fiveCard21' },
-  ),
+/** What people do at a table. The round is filled in when the action is applied. */
+type Step = SessionAction | { tap: string; outcome: Outcome; times: number; late: boolean } | { everyoneElse: Outcome };
+
+const step: fc.Arbitrary<Step> = fc.oneof(
+  { weight: 8, arbitrary: fc.record({ tap: player, outcome, times, late: fc.boolean() }) },
+  { weight: 2, arbitrary: fc.record({ everyoneElse: outcome }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      type: fc.constant('setBet' as const),
+      playerId: player,
+      bet: fc.integer({ min: 100, max: 100_000 }),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({ type: fc.constant('setSittingOut' as const), playerId: player, sittingOut: fc.boolean() }),
+  },
+  { weight: 1, arbitrary: fc.constant<Step>({ type: 'passBank' }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({ type: fc.constant('deleteRound' as const), id: fc.constantFrom('1', '2', '3') }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      type: fc.constant('clearResult' as const),
+      roundId: fc.constantFrom('1', '2', '3'),
+      playerId: player,
+    }),
+  },
 );
 
-const rules: fc.Arbitrary<BlackjackRules> = fc
-  .record({
-    triple7: fc.integer({ min: 1, max: 10 }),
-    banBan: fc.integer({ min: 1, max: 5 }),
-    banLuck: fc.integer({ min: 1, max: 5 }),
-    fiveCard21: fc.integer({ min: 1, max: 5 }),
-    fiveCard: fc.integer({ min: 1, max: 5 }),
-  })
-  .map((m) => ({
-    ...DEFAULT_RULES,
-    playerCanRun: true,
-    bankerCanRun: true,
-    allowStandUnderMin: true,
-    specials: {
-      triple7: { enabled: true, multiplier: m.triple7 },
-      banBan: { enabled: true, multiplier: m.banBan },
-      banLuck: { enabled: true, multiplier: m.banLuck },
-      fiveCard21: { enabled: true, multiplier: m.fiveCard21 },
-      fiveCard: { enabled: true, multiplier: m.fiveCard },
-    },
-  }));
+function toAction(session: Session, next: Step): SessionAction {
+  if ('tap' in next) {
+    const roundId = next.late ? (session.rounds.at(-1)?.id ?? session.open.id) : session.open.id;
+    return { type: 'setResults', roundId, results: [{ playerId: next.tap, outcome: next.outcome, times: next.times }] };
+  }
+  if ('everyoneElse' in next) {
+    const results = waitingFor(session).map((p) => ({ playerId: p.id, outcome: next.everyoneElse, times: 1 }));
+    return { type: 'setResults', roundId: session.open.id, onlyMissing: true, results };
+  }
+  return next;
+}
 
-const round: fc.Arbitrary<BlackjackRound> = fc
-  .record({
-    bankerId: fc.constantFrom(...PLAYERS),
-    bankerHand: hand,
-    rules,
-    players: fc.subarray(PLAYERS, { minLength: 1 }),
-    hands: fc.array(fc.record({ bet: fc.integer({ min: 1, max: 100_000 }), hand }), {
-      minLength: PLAYERS.length,
-      maxLength: PLAYERS.length,
-    }),
-  })
-  .map(({ bankerId, bankerHand, rules, players, hands }) => ({
-    bankerId,
-    bankerHand,
-    rules,
-    entries: players
-      .filter((id) => id !== bankerId)
-      .map((playerId, i) => ({ playerId, ...hands[i]! })),
-  }));
+/** Play a night, checking after every step. Refused steps are fine; anything else is a bug. */
+function night(steps: Step[], check: (session: Session) => void): Session {
+  let session = PLAYERS.reduce(
+    (s, id) => applyAction(s, { type: 'addPlayer', id, name: id, mascot: 'kitty' }, 0),
+    createSession(0),
+  );
+  for (const next of steps) {
+    try {
+      session = applyAction(session, toAction(session, next), 0);
+    } catch (error) {
+      if (!(error instanceof SessionError)) throw error;
+    }
+    check(session);
+  }
+  return session;
+}
 
-const session = fc.array(round, { maxLength: 60 });
+const steps = fc.array(step, { maxLength: 80 });
 
-describe('ledger invariants', () => {
+describe('whatever happens at the table', () => {
   it('balances always sum to exactly zero', () => {
+    fc.assert(fc.property(steps, (all) => void night(all, (s) => expect(sumBalances(sessionBalances(s))).toBe(0))));
+  });
+
+  it('a round is open only while someone is still to go', () => {
     fc.assert(
-      fc.property(session, (rounds) => {
-        const balances = balancesFromTransfers(rounds.flatMap(roundTransfers));
-        expect(sumBalances(balances)).toBe(0);
+      fc.property(steps, (all) => {
+        night(all, (s) => {
+          if (s.open.entries.length > 0) expect(waitingFor(s).length).toBeGreaterThan(0);
+          expect(s.rounds.every((r) => r.round.entries.length > 0)).toBe(true);
+          expect(s.rounds.map((r) => r.id)).not.toContain(s.open.id);
+        });
       }),
     );
   });
 
   it('settlement uses at most n − 1 payments and clears every balance', () => {
     fc.assert(
-      fc.property(session, (rounds) => {
-        const balances = balancesFromTransfers(rounds.flatMap(roundTransfers));
+      fc.property(steps, (all) => {
+        const balances = sessionBalances(night(all, () => {}));
         const payments = settle(balances);
 
         const nonZero = [...balances.values()].filter((b) => b !== 0).length;
@@ -97,28 +116,6 @@ describe('ledger invariants', () => {
         const moved = balancesFromTransfers(payments);
         for (const [id, balance] of balances) expect(moved.get(id) ?? 0).toBe(balance);
         for (const p of payments) expect(Number.isSafeInteger(p.amount) && p.amount > 0).toBe(true);
-      }),
-    );
-  });
-
-  it('swapping who has which hand flips the result', () => {
-    fc.assert(
-      fc.property(hand, hand, rules, fc.integer({ min: 1, max: 10_000 }), (a, b, r, bet) => {
-        // Running is a one-sided choice; skip it for this symmetry check.
-        fc.pre(a.kind !== 'run' && b.kind !== 'run');
-        const forward = roundTransfers({
-          bankerId: 'x',
-          bankerHand: b,
-          rules: r,
-          entries: [{ playerId: 'y', bet, hand: a }],
-        });
-        const reverse = roundTransfers({
-          bankerId: 'y',
-          bankerHand: a,
-          rules: r,
-          entries: [{ playerId: 'x', bet, hand: b }],
-        });
-        expect(balancesFromTransfers(forward)).toEqual(balancesFromTransfers(reverse));
       }),
     );
   });

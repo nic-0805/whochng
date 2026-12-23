@@ -2,130 +2,74 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_RULES,
   balancesFromTransfers,
+  bankerAmount,
+  entryAmount,
+  payouts,
   roundTransfers,
-  validateRound,
-  type BlackjackRound,
-  type BlackjackRules,
+  validateRules,
+  type Round,
 } from '../src/index.js';
 
-const round = (overrides: Partial<BlackjackRound> = {}): BlackjackRound => ({
-  bankerId: 'wei',
-  bankerHand: { kind: 'total', total: 18 },
-  entries: [
-    { playerId: 'jiahui', bet: 500, hand: { kind: 'banLuck' } },
-    { playerId: 'marcus', bet: 200, hand: { kind: 'bust' } },
-    { playerId: 'priya', bet: 300, hand: { kind: 'total', total: 18 } },
-  ],
-  rules: DEFAULT_RULES,
-  ...overrides,
-});
-
-describe('roundTransfers', () => {
-  it('turns each result into a transfer between player and banker', () => {
-    expect(roundTransfers(round())).toEqual([
-      { from: 'wei', to: 'jiahui', amount: 1000 },
-      { from: 'marcus', to: 'wei', amount: 200 },
-    ]);
-  });
-
-  it('banker net is the opposite of everyone else', () => {
-    const balances = balancesFromTransfers(roundTransfers(round()));
-    expect(balances.get('wei')).toBe(-800);
-    expect(balances.get('jiahui')).toBe(1000);
-    expect(balances.get('marcus')).toBe(-200);
-  });
-
-  it('banker 777 collects 7x from every player', () => {
-    const transfers = roundTransfers(
-      round({
-        bankerHand: { kind: 'triple7' },
-        entries: [
-          { playerId: 'jiahui', bet: 100, hand: { kind: 'total', total: 21 } },
-          { playerId: 'marcus', bet: 200, hand: { kind: 'banBan' } },
-        ],
-      }),
-    );
-    expect(transfers).toEqual([
-      { from: 'jiahui', to: 'wei', amount: 700 },
-      { from: 'marcus', to: 'wei', amount: 1400 },
-    ]);
+describe('one result', () => {
+  it('wins and loses the bet, times any special hand', () => {
+    expect(entryAmount({ bet: 500, outcome: 'won', times: 1 })).toBe(500);
+    expect(entryAmount({ bet: 500, outcome: 'lost', times: 1 })).toBe(-500);
+    expect(entryAmount({ bet: 500, outcome: 'won', times: 7 })).toBe(3500);
+    expect(entryAmount({ bet: 500, outcome: 'lost', times: 2 })).toBe(-1000);
+    expect(entryAmount({ bet: 500, outcome: 'draw', times: 1 })).toBe(0);
   });
 });
 
-describe('validateRound', () => {
-  it('accepts a normal round', () => {
-    expect(validateRound(round())).toEqual([]);
+describe('a round', () => {
+  const round: Round = {
+    bankerId: 'me',
+    entries: [
+      { playerId: 'alice', bet: 500, outcome: 'won', times: 1 },
+      { playerId: 'bob', bet: 200, outcome: 'won', times: 2 },
+      { playerId: 'charlie', bet: 300, outcome: 'lost', times: 1 },
+      { playerId: 'dan', bet: 900, outcome: 'draw', times: 1 },
+    ],
+  };
+
+  it("the banker's result is the opposite of everyone else's", () => {
+    expect(bankerAmount(round)).toBe(-600);
+    expect(Object.fromEntries(balancesFromTransfers(roundTransfers(round)))).toEqual({
+      me: -600,
+      alice: 500,
+      bob: 400,
+      charlie: -300,
+    });
   });
 
-  it('rejects hands the house has turned off', () => {
-    const noRunning: BlackjackRules = { ...DEFAULT_RULES, playerCanRun: false };
-    const problems = validateRound(
-      round({ rules: noRunning, entries: [{ playerId: 'marcus', bet: 200, hand: { kind: 'run' } }] }),
-    );
-    expect(problems).toEqual(['marcus: Running is not allowed in this room']);
+  it('an even round is exactly 0', () => {
+    expect(Object.is(bankerAmount({ bankerId: 'me', entries: [round.entries[3]!] }), 0)).toBe(true);
   });
+});
 
-  it('only lets the banker run when the extra rule is on', () => {
-    expect(validateRound(round({ bankerHand: { kind: 'run' } }))).toEqual([
-      'Banker: The banker cannot run in this room',
-    ]);
-    const bankerRuns: BlackjackRules = { ...DEFAULT_RULES, bankerCanRun: true };
-    expect(validateRound(round({ bankerHand: { kind: 'run' }, rules: bankerRuns }))).toEqual([]);
-  });
-
-  it('accepts a normal hand only when the banker has a special or bust', () => {
-    const entries = [{ playerId: 'marcus', bet: 200, hand: { kind: 'normal' } as const }];
-    expect(validateRound(round({ bankerHand: { kind: 'banLuck' }, entries }))).toEqual([]);
-    expect(validateRound(round({ bankerHand: { kind: 'bust' }, entries }))).toEqual([]);
-    expect(validateRound(round({ entries }))).toEqual([
-      'marcus: needs a total, because the banker has a total',
-    ]);
-    expect(validateRound(round({ bankerHand: { kind: 'normal' } }))).toEqual([
-      'Banker: The banker needs an actual hand',
-    ]);
-  });
-
-  it('rejects Five Card 21 unless enabled', () => {
-    const problems = validateRound(
-      round({ entries: [{ playerId: 'marcus', bet: 200, hand: { kind: 'fiveCard21' } }] }),
-    );
-    expect(problems).toEqual(['marcus: Five Card 21 is turned off in this room']);
-  });
-
-  it('rejects totals below the minimum to stand', () => {
-    const problems = validateRound(
-      round({ entries: [{ playerId: 'marcus', bet: 200, hand: { kind: 'total', total: 15 } }] }),
-    );
-    expect(problems).toEqual(['marcus: Total must be between 16 and 21']);
-  });
-
-  it('allows standing under the minimum when the extra rule is on', () => {
-    const lowStand: BlackjackRules = { ...DEFAULT_RULES, allowStandUnderMin: true };
-    const entries = [{ playerId: 'marcus', bet: 200, hand: { kind: 'total', total: 14 } as const }];
-    expect(validateRound(round({ rules: lowStand, entries }))).toEqual([]);
-    expect(validateRound(round({ rules: lowStand, entries: [{ ...entries[0]!, hand: { kind: 'total', total: 3 } }] }))).toEqual([
-      'marcus: Total must be between 4 and 21',
+describe('payouts', () => {
+  it('groups special hands by what they pay', () => {
+    expect(payouts(DEFAULT_RULES)).toEqual([
+      { times: 2, hands: ['banLuck', 'fiveCard'] },
+      { times: 3, hands: ['banBan'] },
+      { times: 7, hands: ['triple7'] },
     ]);
   });
 
-  it('rejects bad bets, duplicate players and the banker playing themselves', () => {
-    const problems = validateRound(
-      round({
-        rules: { ...DEFAULT_RULES, minBet: 100, maxBet: 1000 },
-        entries: [
-          { playerId: 'wei', bet: 200, hand: { kind: 'bust' } },
-          { playerId: 'marcus', bet: 50, hand: { kind: 'bust' } },
-          { playerId: 'marcus', bet: 5000, hand: { kind: 'bust' } },
-          { playerId: 'priya', bet: 2.5, hand: { kind: 'bust' } },
-        ],
-      }),
-    );
-    expect(problems).toEqual([
-      'The banker cannot also be a player',
-      'marcus: bet is below the minimum',
-      'marcus appears twice',
-      'marcus: bet is above the maximum',
-      'priya: bet must be a positive amount',
+  it('leaves out hands that are off or pay the normal amount', () => {
+    const { specials } = DEFAULT_RULES;
+    const rules = {
+      ...DEFAULT_RULES,
+      specials: { ...specials, triple7: { enabled: false, multiplier: 7 }, banBan: { enabled: true, multiplier: 1 } },
+    };
+    expect(payouts(rules).map((p) => p.times)).toEqual([2]);
+  });
+
+  it('must be sensible', () => {
+    expect(validateRules(DEFAULT_RULES)).toEqual([]);
+    expect(validateRules({ ...DEFAULT_RULES, minBet: 500, maxBet: 100 })).toEqual([
+      'Maximum bet must be at least the minimum',
     ]);
+    const specials = { ...DEFAULT_RULES.specials, banLuck: { enabled: true, multiplier: 2.5 } };
+    expect(validateRules({ ...DEFAULT_RULES, specials })).toEqual(['Payouts must be whole numbers from 1x to 100x']);
   });
 });

@@ -59,6 +59,8 @@ export class RoomObject extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const { kv } = ctx.storage;
+    // Rooms only live for a day, so one saved by an older version is dropped, not converted.
+    if (kv.get<Room>('room')?.version !== 2) for (const key of ['room', 'seats', 'payNow']) kv.delete(key);
     this.room = kv.get<Room>('room') ?? null;
     this.seats = kv.get<Seats>('seats') ?? {};
     this.payNow = kv.get<PayNowNumbers>('payNow') ?? {};
@@ -153,7 +155,7 @@ export class RoomObject extends DurableObject<Env> {
   private seat(room: Room, { name, mascot }: JoinRequest): JoinResult {
     const playerId = randomHex(4);
     try {
-      this.saveRoom(joinRoom(room, { id: playerId, name, mascot }));
+      this.saveRoom(joinRoom(room, { id: playerId, name, mascot }, Date.now()));
     } catch (error) {
       if (!(error instanceof SessionError)) throw error;
       return { ok: false, status: 409, message: error.message };

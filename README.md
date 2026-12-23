@@ -1,8 +1,8 @@
 # WhoChng? 🧧
 
 **A realtime scoreboard for friendly home games.** Everyone joins a room with a code,
-the banker taps in each round's results, and at the end of the night WhoChng tells you
-exactly who pays whom, with a PayNow QR for each payment.
+taps Won or Lost after each hand, and at the end of the night WhoChng tells you exactly who
+pays whom, with a PayNow QR for each payment.
 
 > 🚧 Work in progress. Aiming to be live before Chinese New Year 2027.
 > **Playable from start to finish:** rooms, live results and PayNow QRs all work, and so does
@@ -23,11 +23,14 @@ to zero**. There is nothing left to drift.
 
 - 🀄 **Rooms by code.** Join with a 4-letter code, link or QR. No sign-up.
 - 📶 **Survives bad signal.** Lock your phone, refresh or lose the Wi-Fi, and you come back to the
-  same seat. A round saved twice by accident still counts once.
-- 🃏 **Singapore-style blackjack** with configurable house rules: Ban Luck, Ban Ban, 777,
-  Five Card, running at 15, banker runs, and editable multipliers.
-- ⚡ **Live for everyone.** The banker taps hands, and the app works out every payout.
-- 🚩 **Disputes and edits.** Anyone can flag a round, and edited rounds stay marked.
+  same seat. A result tapped twice by accident still counts once.
+- 👆 **One tap per hand.** Each player taps their own Won or Lost. The banker taps nothing: their
+  total is everyone else's, the other way round. The round ends by itself when the last person is in.
+- 🃏 **Made for Singapore-style blackjack.** Ban Luck, Ban Ban, 777 and Five Card pay 2x, 3x or 7x,
+  and you can change what each one pays. The banker can open players one by one and draw in
+  between, because results are per player, not worked out from one final banker hand.
+- 🚩 **Disputes and fixes.** Changing a finished round is announced to the whole room, and anyone can
+  flag a round that looks wrong.
 - 💸 **Fewest payments.** Settles up with at most *n − 1* payments, each with a PayNow QR for the
   exact amount. Phone numbers are only sent to the people who owe you.
 - 📸 **Results for the group chat.** One image with the totals and who pays whom.
@@ -38,7 +41,7 @@ to zero**. There is nothing left to drift.
 
 | Part | Tech |
 |---|---|
-| `packages/core` | Rules engine, ledger and settlement in pure TypeScript, shared by app and server |
+| `packages/core` | Rounds, ledger and settlement in pure TypeScript, shared by app and server |
 | `apps/web` | React, Vite and Tailwind, mobile-first |
 | `apps/server` | Cloudflare Workers + Durable Objects, one per room, over WebSockets |
 | Tests | Vitest, plus property-based tests with fast-check that play random sessions; the server's tests run inside Cloudflare's own runtime |
@@ -46,15 +49,16 @@ to zero**. There is nothing left to drift.
 
 ```mermaid
 flowchart LR
-  A["Banker's phone"] -- "record round" --> R
-  B["Player's phone"] -- "set bet, flag" --> R
+  A["Player's phone"] -- "I won, 2x" --> R
+  B["Banker's phone"] -- "everyone else lost" --> R
   R["Room (Durable Object)<br/>checks permission, applies the<br/>rules from packages/core, saves"]
   R -- "whole room, live" --> A
   R -- "whole room, live" --> B
 ```
 
 Phones only send what someone *wants* to do. The room decides whether they may, works out the
-money itself, and sends everyone the same new state, so a phone can't submit made-up results.
+money itself, and sends everyone the same new state. Every tap names the round it belongs to, so one
+that arrives late can't land in the next round.
 
 The one exception to "everyone gets the same" is PayNow numbers. They're stored apart from the room, and
 the server adds a number only to the updates of its owner and of whoever owes them. The QR codes are made

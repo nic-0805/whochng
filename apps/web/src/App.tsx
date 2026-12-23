@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { normalizeRoomCode } from '@whochng/core';
+import { hasResults, normalizeRoomCode } from '@whochng/core';
 import { GameScreens, type GameView } from './GameScreens';
 import { RoomGame } from './RoomGame';
 import { forgetSeat, savedSeat, savedSeats } from './lib/rooms';
@@ -22,15 +22,13 @@ type Route =
   | { name: 'room'; code: string; view: GameView }
   | { name: 'local'; view: GameView };
 
-function parseView([first, second]: string[]): GameView | null {
+function parseView([first]: string[]): GameView | null {
   switch (first) {
     case 'players':
     case 'table':
     case 'history':
     case 'settle':
       return { name: first };
-    case 'round':
-      return { name: 'round', editId: second ? decodeURIComponent(second) : null };
     default:
       return null;
   }
@@ -117,7 +115,7 @@ export function App() {
           <Players
             game={local.game}
             onDone={() => navigate('table', { replace: true })}
-            onBack={() => navigate(local.game!.session.rounds.length > 0 ? 'table' : '', { replace: true })}
+            onBack={() => navigate(hasResults(local.game!.session) ? 'table' : '', { replace: true })}
           />
         );
       }

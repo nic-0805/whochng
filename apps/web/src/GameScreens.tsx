@@ -1,13 +1,13 @@
 import type { Navigate } from './App';
 import type { Game } from './lib/game';
+import { useRoundToast } from './lib/useRoundToast';
 import { History } from './screens/History';
-import { RoundEntry } from './screens/RoundEntry';
 import { Settle } from './screens/Settle';
 import { Table } from './screens/Table';
 import { cx } from './ui';
 
 export type Tab = 'table' | 'history' | 'settle';
-export type GameView = { name: 'players' } | { name: Tab } | { name: 'round'; editId: string | null };
+export type GameView = { name: 'players' } | { name: Tab };
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'table', label: 'Table', icon: '🀄' },
@@ -34,22 +34,7 @@ export function GameScreens({
 }) {
   const { session, room } = game;
 
-  if (view.name === 'round') {
-    return (
-      <RoundEntry
-        key={view.editId ?? 'new'}
-        game={game}
-        editRoundId={view.editId}
-        onDone={(message) => {
-          onToast(message);
-          navigate(base + (view.editId ? 'history' : 'table'), { replace: true });
-        }}
-        onCancel={() => history.back()}
-        onError={onToast}
-      />
-    );
-  }
-
+  useRoundToast(session, game.access.meId, onToast);
   const tab = view.name;
   const flagged = session.rounds.filter((r) => r.flaggedBy.length > 0).length;
   return (
@@ -84,10 +69,8 @@ export function GameScreens({
         </button>
       </header>
 
-      {tab === 'table' && <Table game={game} onEnterRound={() => navigate(`${base}round`)} onError={onToast} />}
-      {tab === 'history' && (
-        <History game={game} onEdit={(id) => navigate(`${base}round/${encodeURIComponent(id)}`)} onError={onToast} />
-      )}
+      {tab === 'table' && <Table game={game} onError={onToast} />}
+      {tab === 'history' && <History game={game} onError={onToast} />}
       {tab === 'settle' && <Settle game={game} onToast={onToast} onEndGame={onEndGame} />}
 
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-imperial-deep/95 backdrop-blur">

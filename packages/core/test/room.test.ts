@@ -10,6 +10,7 @@ import {
   normalizeRoomCode,
   sessionBalances,
   sumBalances,
+  type Outcome,
   type Room,
   type RoomAction,
 } from '../src/index.js';
@@ -19,9 +20,9 @@ const NOW = 1_800_000_000_000;
 /** Wei creates the room (host, and first banker); Jia Hui and Marcus join. */
 function newRoom(): Room {
   let room = createRoom('BCDF', NOW);
-  room = joinRoom(room, { id: 'wei', name: 'Wei', mascot: 'kitty' });
-  room = joinRoom(room, { id: 'jh', name: 'Jia Hui', mascot: 'caishen' });
-  return joinRoom(room, { id: 'marcus', name: 'Marcus', mascot: 'ahpek' });
+  room = joinRoom(room, { id: 'wei', name: 'Wei', mascot: 'kitty' }, NOW);
+  room = joinRoom(room, { id: 'jh', name: 'Jia Hui', mascot: 'caishen' }, NOW);
+  return joinRoom(room, { id: 'marcus', name: 'Marcus', mascot: 'ahpek' }, NOW);
 }
 
 const everyone = () => true;
@@ -29,20 +30,17 @@ const act = (room: Room, actorId: string, action: RoomAction, isOnline: (id: str
   applyRoomAction(room, action, { actorId, now: NOW, isOnline });
 
 const started = () => act(newRoom(), 'wei', { type: 'startGame' });
-const dealt = () => act(started(), 'wei', { type: 'lockBets' });
 /** Host is Wei, but Jia Hui has the bank. */
 const jiaHuiBanks = () => act(started(), 'wei', { type: 'setBanker', playerId: 'jh' });
 
-const save = (id: string): RoomAction => ({
-  type: 'recordRound',
-  id,
-  at: 0,
-  bankerHand: { kind: 'total', total: 18 },
-  entries: [
-    { playerId: 'jh', bet: 100, hand: { kind: 'banLuck' } },
-    { playerId: 'marcus', bet: 100, hand: { kind: 'bust' } },
-  ],
+const tap = (roundId: string, playerId: string, outcome: Outcome, times = 1): RoomAction => ({
+  type: 'setResults',
+  roundId,
+  results: [{ playerId, outcome, times }],
 });
+/** Jia Hui has tapped; Marcus hasn't. */
+const midRound = () => act(started(), 'jh', tap('1', 'jh', 'won', 2));
+const played = () => act(midRound(), 'marcus', tap('1', 'marcus', 'lost'));
 
 describe('room codes', () => {
   it.each([
@@ -63,9 +61,9 @@ describe('getting started', () => {
 
   it('only the host starts, and not alone', () => {
     expect(() => act(newRoom(), 'jh', { type: 'startGame' })).toThrow('Only the host');
-    const alone = joinRoom(createRoom('BCDF', NOW), { id: 'wei', name: 'Wei', mascot: 'kitty' });
+    const alone = joinRoom(createRoom('BCDF', NOW), { id: 'wei', name: 'Wei', mascot: 'kitty' }, NOW);
     expect(() => act(alone, 'wei', { type: 'startGame' })).toThrow('at least 2 players');
-    expect(started().phase).toBe('betting');
+    expect(started().phase).toBe('playing');
   });
 
   it('ignores people who are not in the room', () => {
@@ -81,108 +79,121 @@ describe('bets', () => {
     expect(() => act(room, 'wei', { type: 'setBet', playerId: 'jh', bet: 100 })).toThrow('your own bet');
   });
 
-  it('locks once cards are dealt, so nobody changes a bet after seeing their hand', () => {
-    expect(() => act(dealt(), 'jh', { type: 'setBet', playerId: 'jh', bet: 5000 })).toThrow('Bets are locked');
-    const reopened = act(dealt(), 'wei', { type: 'unlockBets' });
-    expect(act(reopened, 'jh', { type: 'setBet', playerId: 'jh', bet: 500 }).phase).toBe('betting');
-  });
-
-  it('players cannot lock or unlock', () => {
-    expect(() => act(started(), 'jh', { type: 'lockBets' })).toThrow('Only the banker');
-    expect(() => act(dealt(), 'jh', { type: 'unlockBets' })).toThrow('Only the banker');
+  it('stay put from the first result until yours is in, so nobody raises after seeing how it goes', () => {
+    const raise: RoomAction = { type: 'setBet', playerId: 'marcus', bet: 5000 };
+    expect(() => act(midRound(), 'marcus', raise)).toThrow('Change your bet after this round');
+    // Jia Hui's result is in, so this is for the next round.
+    const room = act(midRound(), 'jh', { type: 'setBet', playerId: 'jh', bet: 500 });
+    expect(Object.fromEntries(sessionBalances(room.session))).toMatchObject({ jh: 200 });
   });
 });
 
 describe('results', () => {
-  it('the banker saves a round and betting opens again', () => {
-    const room = act(dealt(), 'wei', save('r1'));
-    expect(room.phase).toBe('betting');
-    expect(Object.fromEntries(sessionBalances(room.session))).toEqual({ wei: -100, jh: 200, marcus: -100 });
+  it('everyone taps their own, and the last one ends the round', () => {
+    expect(midRound().session.rounds).toHaveLength(0);
+    const { session } = played();
+    expect(session.rounds).toMatchObject([{ id: '1', playedAt: NOW }]);
+    expect(Object.fromEntries(sessionBalances(session))).toEqual({ wei: -100, jh: 200, marcus: -100 });
   });
 
-  it('uses the server clock, not the time the phone sent', () => {
-    expect(act(dealt(), 'wei', save('r1')).session.rounds[0]!.playedAt).toBe(NOW);
+  it("you cannot tap or take back someone else's", () => {
+    expect(() => act(started(), 'marcus', tap('1', 'jh', 'lost'))).toThrow('your own result');
+    expect(() => act(midRound(), 'marcus', { type: 'clearResult', roundId: '1', playerId: 'jh' })).toThrow('your own');
   });
 
-  it('players cannot enter results', () => {
-    expect(() => act(dealt(), 'marcus', save('r1'))).toThrow('Only the banker can enter results');
-  });
-
-  it('the host can step in for the banker', () => {
-    const room = act(jiaHuiBanks(), 'wei', { type: 'lockBets' });
-    const saved = act(room, 'wei', {
-      type: 'recordRound',
-      id: 'r1',
-      at: 0,
-      bankerHand: { kind: 'bust' },
-      entries: [{ playerId: 'wei', bet: 100, hand: { kind: 'normal' } }],
+  it('the banker and the host can tap for anyone', () => {
+    const room = act(jiaHuiBanks(), 'jh', tap('1', 'marcus', 'lost'));
+    const done = act(room, 'wei', tap('1', 'wei', 'won'));
+    expect(done.session.rounds[0]!.round).toMatchObject({
+      bankerId: 'jh',
+      entries: [{ playerId: 'wei' }, { playerId: 'marcus' }],
     });
-    expect(saved.session.rounds[0]!.round.bankerId).toBe('jh');
+    expect(act(jiaHuiBanks(), 'wei', tap('1', 'marcus', 'won')).session.open.entries).toHaveLength(1);
   });
 
-  it('saving the same round twice (bad signal) counts once', () => {
-    const once = act(dealt(), 'wei', save('r1'));
-    expect(act(once, 'wei', save('r1'))).toBe(once);
+  it('nothing can be tapped in the waiting room', () => {
+    expect(() => act(newRoom(), 'jh', tap('1', 'jh', 'won'))).toThrow('not started');
   });
 
-  it('two people saving the same deal counts once', () => {
-    const once = act(dealt(), 'wei', save('r1'));
-    expect(() => act(once, 'wei', save('r2'))).toThrow('already saved');
+  it('tapping twice (bad signal) counts once, even if the round ended in between', () => {
+    const room = played();
+    expect(act(room, 'marcus', tap('1', 'marcus', 'lost'))).toBe(room);
   });
 });
 
 describe('fixing and flagging rounds', () => {
-  const played = () => act(dealt(), 'wei', save('r1'));
-  const fix: RoomAction = { ...save('r1'), type: 'editRound' } as RoomAction;
+  const flag: RoomAction = { type: 'flagRound', id: '1', playerId: 'marcus', flagged: true };
+  const secondRound = () => act(act(played(), 'jh', tap('2', 'jh', 'won')), 'marcus', tap('2', 'marcus', 'won'));
+
+  it('you can fix your own result in the round that just finished, but not older ones', () => {
+    const room = act(played(), 'marcus', tap('1', 'marcus', 'won'));
+    expect(room.session.rounds[0]!.editedAt).toBe(NOW);
+    expect(Object.fromEntries(sessionBalances(room.session))).toMatchObject({ marcus: 100 });
+    expect(() => act(played(), 'marcus', tap('1', 'jh', 'lost'))).toThrow('Only the banker');
+    expect(() => act(secondRound(), 'marcus', tap('1', 'marcus', 'won'))).toThrow('Only the banker');
+    expect(act(secondRound(), 'wei', tap('1', 'marcus', 'won')).session.rounds[0]!.editedAt).toBe(NOW);
+  });
+
+  it('you cannot quietly change the bet of a finished round', () => {
+    const cheaper: RoomAction = {
+      type: 'setResults',
+      roundId: '1',
+      results: [{ playerId: 'marcus', outcome: 'lost', times: 1, bet: 50 }],
+    };
+    expect(() => act(played(), 'marcus', cheaper)).toThrow('Only the banker can change a past bet');
+    expect(Object.fromEntries(sessionBalances(act(played(), 'wei', cheaper).session))).toMatchObject({ marcus: -50 });
+  });
 
   it('anyone can flag a round, and take back only their own flag', () => {
-    let room = act(played(), 'marcus', { type: 'flagRound', id: 'r1', playerId: 'marcus', flagged: true });
+    let room = act(played(), 'marcus', flag);
     expect(room.session.rounds[0]!.flaggedBy).toEqual(['marcus']);
-    expect(() => act(room, 'jh', { type: 'flagRound', id: 'r1', playerId: 'marcus', flagged: false })).toThrow(
-      'for yourself',
-    );
-    room = act(room, 'marcus', { type: 'flagRound', id: 'r1', playerId: 'marcus', flagged: false });
+    expect(() => act(room, 'jh', { ...flag, flagged: false } as RoomAction)).toThrow('for yourself');
+    room = act(room, 'marcus', { ...flag, flagged: false } as RoomAction);
     expect(room.session.rounds[0]!.flaggedBy).toEqual([]);
   });
 
-  it('editing a round clears its flags', () => {
-    const flagged = act(played(), 'marcus', { type: 'flagRound', id: 'r1', playerId: 'marcus', flagged: true });
-    const fixed = act(flagged, 'wei', fix).session.rounds[0]!;
-    expect(fixed).toMatchObject({ flaggedBy: [], editedAt: NOW });
+  it('fixing a round clears its flags', () => {
+    const flagged = act(played(), 'marcus', flag);
+    expect(act(flagged, 'wei', tap('1', 'marcus', 'draw')).session.rounds[0]!).toMatchObject({ flaggedBy: [] });
   });
 
-  it('players cannot edit, delete or dismiss flags', () => {
-    for (const action of [fix, { type: 'deleteRound', id: 'r1' }, { type: 'clearFlags', id: 'r1' }] as RoomAction[]) {
+  it('players cannot delete rounds, take people out or dismiss flags', () => {
+    for (const action of [
+      { type: 'clearResult', roundId: '1', playerId: 'marcus' },
+      { type: 'deleteRound', id: '1' },
+      { type: 'clearFlags', id: '1' },
+    ] satisfies RoomAction[]) {
       expect(() => act(played(), 'marcus', action)).toThrow('Only the banker can change a past round');
     }
   });
 
   it('whoever banked a round can still fix it after passing the bank', () => {
-    let room = act(played(), 'wei', { type: 'setHost', playerId: 'marcus' });
+    let room = act(secondRound(), 'wei', { type: 'setHost', playerId: 'marcus' });
     room = act(room, 'wei', { type: 'passBank' });
-    expect(act(room, 'wei', fix).session.rounds[0]!.editedAt).toBe(NOW);
+    expect(act(room, 'wei', tap('1', 'marcus', 'draw')).session.rounds[0]!.editedAt).toBe(NOW);
   });
 });
 
 describe('house rules', () => {
   const higherMin = { ...DEFAULT_RULES, minBet: 200 };
-  const noRunning = { ...DEFAULT_RULES, playerCanRun: false };
+  const { specials } = DEFAULT_RULES;
+  const noFiveCard = { ...DEFAULT_RULES, specials: { ...specials, fiveCard: { enabled: false, multiplier: 2 } } };
   const bigBanLuck = {
     ...DEFAULT_RULES,
-    specials: { ...DEFAULT_RULES.specials, banLuck: { enabled: true, multiplier: 5 } },
+    specials: { ...specials, banLuck: { enabled: true, multiplier: 5 } },
   };
 
   it('the host sets everything; the banker only the bet limits', () => {
-    expect(act(jiaHuiBanks(), 'wei', { type: 'setRules', rules: noRunning }).session.rules.playerCanRun).toBe(false);
+    expect(act(jiaHuiBanks(), 'wei', { type: 'setRules', rules: noFiveCard }).session.rules).toEqual(noFiveCard);
     expect(act(jiaHuiBanks(), 'jh', { type: 'setRules', rules: higherMin }).session.rules.minBet).toBe(200);
-    for (const rules of [noRunning, bigBanLuck]) {
+    for (const rules of [noFiveCard, bigBanLuck]) {
       expect(() => act(jiaHuiBanks(), 'jh', { type: 'setRules', rules })).toThrow('only change the bet limits');
     }
     expect(() => act(jiaHuiBanks(), 'marcus', { type: 'setRules', rules: higherMin })).toThrow('Only the host');
   });
 
-  it('cannot change while cards are out', () => {
-    expect(() => act(dealt(), 'wei', { type: 'setRules', rules: higherMin })).toThrow('Finish this round first');
+  it('cannot change mid-round', () => {
+    expect(() => act(midRound(), 'wei', { type: 'setRules', rules: higherMin })).toThrow('Finish this round first');
   });
 });
 
@@ -234,12 +245,23 @@ describe('describeChange', () => {
 
   it('names who did what', () => {
     expect(say(started(), 'wei', { type: 'passBank' })).toBe('Jia Hui has the bank');
-    const played = act(dealt(), 'wei', save('r1'));
-    expect(say(played, 'wei', { type: 'deleteRound', id: 'r1' })).toBe('Wei deleted round 1');
-    expect(say(played, 'marcus', { type: 'flagRound', id: 'r1', playerId: 'marcus', flagged: true })).toBe(
+    expect(say(played(), 'wei', { type: 'deleteRound', id: '1' })).toBe('Wei deleted round 1');
+    expect(say(played(), 'marcus', { type: 'flagRound', id: '1', playerId: 'marcus', flagged: true })).toBe(
       'Marcus flagged round 1',
     );
-    expect(say(started(), 'jh', { type: 'setBet', playerId: 'jh', bet: 300 })).toBeNull();
+  });
+
+  it('announces bet changes, so nobody raises in secret', () => {
+    const raise: RoomAction = { type: 'setBet', playerId: 'jh', bet: 1000 };
+    expect(say(started(), 'jh', raise)).toBe('Jia Hui changed their bet to $10');
+    expect(say(midRound(), 'jh', raise)).toBe("Jia Hui's next bet is $10");
+  });
+
+  it('stays quiet about normal taps, but not about changing the past', () => {
+    expect(say(started(), 'jh', tap('1', 'jh', 'won'))).toBeNull();
+    expect(say(midRound(), 'marcus', tap('1', 'marcus', 'lost'))).toBeNull();
+    expect(say(played(), 'marcus', tap('1', 'marcus', 'won', 3))).toBe('Marcus changed their round 1 result: won $3');
+    expect(say(played(), 'wei', tap('1', 'marcus', 'draw'))).toBe("Wei changed Marcus's round 1 result: draw");
   });
 });
 
@@ -248,14 +270,14 @@ describe('whatever anyone tries', () => {
   const actions: fc.Arbitrary<RoomAction> = fc.oneof(
     fc.constantFrom<RoomAction>(
       { type: 'startGame' },
-      { type: 'lockBets' },
-      { type: 'unlockBets' },
       { type: 'passBank' },
       { type: 'claimHost' },
-      save('r1'),
-      save('r2'),
-      { type: 'deleteRound', id: 'r1' },
+      { type: 'deleteRound', id: '1' },
     ),
+    fc
+      .tuple(fc.constantFrom('1', '2', '3'), ids, fc.constantFrom<Outcome>('won', 'lost', 'draw'))
+      .map(([roundId, playerId, outcome]) => tap(roundId, playerId, outcome)),
+    fc.record({ type: fc.constant('clearResult' as const), roundId: fc.constantFrom('1', '2'), playerId: ids }),
     fc.record({ type: fc.constant('setBet' as const), playerId: ids, bet: fc.integer({ min: -5, max: 900 }) }),
     fc.record({ type: fc.constant('setBanker' as const), playerId: ids }),
     fc.record({ type: fc.constant('setHost' as const), playerId: ids }),

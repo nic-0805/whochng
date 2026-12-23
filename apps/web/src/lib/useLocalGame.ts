@@ -5,7 +5,6 @@ import {
   applyAction,
   createSession,
   normalizeMobile,
-  upgradeSession,
   type PayNowNumbers,
   type PlayerId,
   type Session,
@@ -21,7 +20,8 @@ function load(): Session | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Session;
-    return parsed.version === 1 ? upgradeSession(parsed) : null;
+    // Games from before results were tapped in can't be read any more.
+    return parsed.version === 2 ? parsed : null;
   } catch {
     return null;
   }
@@ -79,7 +79,7 @@ export function useLocalGame(): LocalGame {
     async (action: SessionAction): Promise<string | null> => {
       if (!current.current) return 'No game in progress';
       try {
-        update(applyAction(current.current, action));
+        update(applyAction(current.current, action, Date.now()));
         return null;
       } catch (error) {
         if (error instanceof SessionError) return error.message;

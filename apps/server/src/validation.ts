@@ -2,7 +2,7 @@
  * Everything a phone sends is checked against these schemas before the room sees it.
  * They only check the shape; whether an action is allowed is decided in @whochng/core.
  */
-import type { BlackjackRules, ClientMessage, Hand, JoinRequest, RoomAction, RoundEntry } from '@whochng/core';
+import type { ClientMessage, HouseRules, JoinRequest, ResultInput, RoomAction } from '@whochng/core';
 import { z } from 'zod';
 
 const id = z.string().min(1).max(64);
@@ -11,14 +11,16 @@ const mascot = z.string().regex(/^[a-z]{1,32}$/);
 const cents = z.int();
 const multiplier = z.strictObject({ enabled: z.boolean(), multiplier: z.int() });
 
-const hand = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('total'), total: z.int() }),
-  z.object({
-    kind: z.enum(['normal', 'bust', 'run', 'triple7', 'banBan', 'banLuck', 'fiveCard21', 'fiveCard']),
-  }),
-]) satisfies z.ZodType<Hand>;
-
-const entries = z.array(z.object({ playerId: id, bet: cents, hand })).max(12) satisfies z.ZodType<RoundEntry[]>;
+const results = z
+  .array(
+    z.object({
+      playerId: id,
+      outcome: z.enum(['won', 'lost', 'draw']),
+      times: z.int(),
+      bet: cents.exactOptional(),
+    }),
+  )
+  .max(12) satisfies z.ZodType<ResultInput[]>;
 
 const rules = z.strictObject({
   specials: z.strictObject({
@@ -28,16 +30,12 @@ const rules = z.strictObject({
     fiveCard21: multiplier,
     fiveCard: multiplier,
   }),
-  playerCanRun: z.boolean(),
-  bankerCanRun: z.boolean(),
-  minStand: z.int(),
-  allowStandUnderMin: z.boolean(),
   minBet: cents,
   maxBet: cents.nullable(),
-}) satisfies z.ZodType<BlackjackRules>;
+}) satisfies z.ZodType<HouseRules>;
 
 const action = z.discriminatedUnion('type', [
-  z.object({ type: z.enum(['startGame', 'lockBets', 'unlockBets', 'claimHost', 'passBank']) }),
+  z.object({ type: z.enum(['startGame', 'claimHost', 'passBank']) }),
   z.object({ type: z.enum(['setHost', 'setBanker']), playerId: id }),
   z.object({ type: z.literal('updatePlayer'), id, name: name.exactOptional(), mascot: mascot.exactOptional() }),
   z.object({ type: z.literal('removePlayer'), id }),
@@ -48,7 +46,8 @@ const action = z.discriminatedUnion('type', [
     type: z.literal('setSettings'),
     settings: z.object({ autoRotateEvery: z.int().nullable() }),
   }),
-  z.object({ type: z.enum(['recordRound', 'editRound']), id, at: z.number(), bankerHand: hand, entries }),
+  z.object({ type: z.literal('setResults'), roundId: id, results, onlyMissing: z.boolean().exactOptional() }),
+  z.object({ type: z.literal('clearResult'), roundId: id, playerId: id }),
   z.object({ type: z.enum(['deleteRound', 'clearFlags']), id }),
   z.object({ type: z.literal('flagRound'), id, playerId: id, flagged: z.boolean() }),
 ]) satisfies z.ZodType<RoomAction>;
