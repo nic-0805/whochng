@@ -1,27 +1,23 @@
 /** Pictures made on the phone: the results for the group chat, and a PayNow QR to pay from. */
 import { formatCents, sessionBalances, settle, type Cents, type Session } from '@whochng/core';
 import { encode } from 'uqr';
-import { mascotFor } from '../mascots';
+import { GROUND, characterFor, characterImage, moodFor } from '../characters';
 
 const COLOR = {
-  red: '#b3141c',
-  redDark: '#7d0c12',
-  gold: '#f5c542',
-  cream: '#fff6e5',
-  paper: '#fffbf3',
-  ink: '#2b1a14',
-  inkSoft: '#6b5048',
-  line: '#ecd9bd',
-  win: '#137a3a',
-  lose: '#c0141d',
+  ink: '#241611',
+  inkSoft: '#6b5347',
+  cream: '#fff6e2',
+  line: '#e8d6b5',
+  sun: '#ffd23f',
+  win: '#1b7333',
+  lose: '#b7301d',
 };
-const DISPLAY = "'Bricolage Grotesque Variable', system-ui, sans-serif";
-const BODY = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const HAN = "'Songti SC', 'Noto Serif SC', 'Noto Serif CJK SC', serif";
+const DISPLAY = "'Bagel Fat One', system-ui, sans-serif";
+const BODY = "'Balsamiq Sans', system-ui, sans-serif";
 
 const WIDTH = 1080;
-const MARGIN = 60;
-const PAD = 44;
+const MARGIN = 50;
+const PAD = 40;
 
 interface TextStyle {
   font: string;
@@ -37,75 +33,87 @@ export async function resultsImage(session: Session): Promise<Blob> {
   const players = new Map(session.players.map((p) => [p.id, p]));
   const ranked = [...session.players].sort((a, b) => (balances.get(b.id) ?? 0) - (balances.get(a.id) ?? 0));
 
-  const ROW = 104;
-  const HEADING = 96;
+  const best = ranked[0];
+  const worst = ranked.at(-1);
+
+  const ROW = 108;
+  const HEADING = 92;
   const cardHeight = (rows: number) => PAD + HEADING + rows * ROW + PAD / 2;
-  const totalsTop = 300;
-  const payTop = totalsTop + cardHeight(ranked.length) + 40;
-  const height = payTop + cardHeight(Math.max(1, payments.length)) + 130;
+  const totalsTop = 560;
+  const payTop = totalsTop + cardHeight(ranked.length) + 44;
+  const height = payTop + cardHeight(Math.max(1, payments.length)) + 120;
 
   const { canvas, ctx } = await newCanvas(WIDTH, height);
   const right = WIDTH - MARGIN - PAD;
   const left = MARGIN + PAD;
 
-  const background = ctx.createLinearGradient(0, 0, 0, height);
-  background.addColorStop(0, COLOR.red);
-  background.addColorStop(1, COLOR.redDark);
-  ctx.fillStyle = background;
+  // The night belongs to whoever is up the most.
+  ctx.fillStyle = characterFor(best?.mascot ?? '').color;
   ctx.fillRect(0, 0, WIDTH, height);
 
-  drawLogo(ctx, 150, 150);
-  text(ctx, 'WhoChng?', 256, 138, { font: `800 84px ${DISPLAY}`, color: COLOR.cream });
+  ctx.save();
+  ctx.translate(MARGIN + 6, 128);
+  ctx.rotate(-0.04);
+  outlined(ctx, 'WhoChng?', 0, 0, { font: `120px ${DISPLAY}`, color: COLOR.sun });
+  ctx.restore();
   const rounds = `${session.rounds.length} ${session.rounds.length === 1 ? 'round' : 'rounds'}`;
   const date = new Date(session.rounds.at(-1)?.playedAt ?? session.createdAt).toLocaleDateString('en-SG', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
-  text(ctx, `${date} · ${rounds}`, 258, 208, { font: `500 36px ${BODY}`, color: COLOR.gold });
+  text(ctx, `${date} · ${rounds}`, MARGIN + 14, 232, { font: `700 40px ${BODY}`, color: COLOR.ink });
+
+  // They stand on the first card: the happiest and the saddest.
+  if (best && worst && best !== worst) {
+    const sad = await characterImage(worst.mascot, { pose: moodFor(balances.get(worst.id)), width: 320 });
+    ctx.drawImage(sad, 350, totalsTop - GROUND * sad.height, sad.width, sad.height);
+  }
+  if (best) {
+    const happy = await characterImage(best.mascot, { pose: moodFor(balances.get(best.id)), width: 500 });
+    ctx.drawImage(happy, 590, totalsTop - GROUND * happy.height, happy.width, happy.height);
+  }
 
   card(ctx, totalsTop, cardHeight(ranked.length));
-  heading(ctx, 'Final totals', left, totalsTop + PAD + 32);
-  ranked.forEach((player, i) => {
-    const y = totalsTop + PAD + HEADING + i * ROW + ROW / 2 - 8;
+  heading(ctx, 'Final totals', left, totalsTop + PAD + 30);
+  for (const [i, player] of ranked.entries()) {
+    const y = totalsTop + PAD + HEADING + i * ROW + ROW / 2 - 6;
     if (i > 0) rule(ctx, left, right, y - ROW / 2);
     const cents = balances.get(player.id) ?? 0;
-    text(ctx, String(i + 1), left + 20, y, { font: `700 36px ${DISPLAY}`, color: COLOR.inkSoft, align: 'center' });
-    avatar(ctx, player.mascot, left + 100, y, 36);
-    text(ctx, player.name, left + 160, y, { font: `600 42px ${BODY}`, color: COLOR.ink, maxWidth: 480 });
+    text(ctx, String(i + 1), left + 18, y, { font: `40px ${DISPLAY}`, color: COLOR.ink, align: 'center' });
+    await face(ctx, player.mascot, cents, left + 100, y);
+    text(ctx, player.name, left + 164, y, { font: `700 46px ${BODY}`, color: COLOR.ink, maxWidth: 440 });
     text(ctx, formatCents(cents, { signed: true }), right, y, {
-      font: `700 46px ${DISPLAY}`,
+      font: `58px ${DISPLAY}`,
       color: cents === 0 ? COLOR.ink : cents > 0 ? COLOR.win : COLOR.lose,
       align: 'right',
     });
-  });
+  }
 
   card(ctx, payTop, cardHeight(Math.max(1, payments.length)));
-  heading(ctx, 'Who pays whom', left, payTop + PAD + 32);
+  heading(ctx, 'Who pays whom', left, payTop + PAD + 30);
   if (payments.length === 0) {
-    const y = payTop + PAD + HEADING + ROW / 2 - 8;
-    text(ctx, 'Everyone is even. Huat ah!', left, y, { font: `500 40px ${BODY}`, color: COLOR.inkSoft });
+    const y = payTop + PAD + HEADING + ROW / 2 - 6;
+    text(ctx, 'Everyone is even. Huat ah!', left, y, { font: `700 44px ${BODY}`, color: COLOR.ink });
   }
-  payments.forEach((payment, i) => {
-    const y = payTop + PAD + HEADING + i * ROW + ROW / 2 - 8;
+  for (const [i, payment] of payments.entries()) {
+    const y = payTop + PAD + HEADING + i * ROW + ROW / 2 - 6;
     if (i > 0) rule(ctx, left, right, y - ROW / 2);
     const from = players.get(payment.from)!;
     const to = players.get(payment.to)!;
-    avatar(ctx, from.mascot, left + 36, y, 36);
-    text(ctx, from.name, left + 92, y, { font: `600 40px ${BODY}`, color: COLOR.ink, maxWidth: 230 });
-    text(ctx, '→', left + 366, y, { font: `600 40px ${BODY}`, color: COLOR.inkSoft, align: 'center' });
-    avatar(ctx, to.mascot, left + 438, y, 36);
-    text(ctx, to.name, left + 494, y, { font: `600 40px ${BODY}`, color: COLOR.ink, maxWidth: 230 });
-    text(ctx, formatCents(payment.amount), right, y, {
-      font: `700 46px ${DISPLAY}`,
-      color: COLOR.red,
-      align: 'right',
-    });
-  });
+    await face(ctx, from.mascot, -1, left + 40, y);
+    text(ctx, from.name, left + 100, y, { font: `700 42px ${BODY}`, color: COLOR.ink, maxWidth: 210 });
+    arrow(ctx, left + 332, y);
+    await face(ctx, to.mascot, 1, left + 440, y);
+    const amount = formatCents(payment.amount);
+    text(ctx, amount, right, y, { font: `58px ${DISPLAY}`, color: COLOR.ink, align: 'right' });
+    const room = right - ctx.measureText(amount).width - 24 - (left + 500);
+    text(ctx, to.name, left + 500, y, { font: `700 42px ${BODY}`, color: COLOR.ink, maxWidth: room });
+  }
 
-  text(ctx, location.host, WIDTH / 2, height - 62, {
-    font: `600 34px ${BODY}`,
-    color: COLOR.gold,
+  text(ctx, location.host, WIDTH / 2, height - 58, {
+    font: `700 36px ${BODY}`,
+    color: COLOR.ink,
     align: 'center',
     maxWidth: WIDTH - 2 * MARGIN,
   });
@@ -118,7 +126,7 @@ export async function payNowImage(payload: string, to: string, amount: Cents): P
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, 900, 1120);
   text(ctx, `Pay ${to}`, 450, 80, { font: `700 48px ${BODY}`, color: COLOR.ink, align: 'center', maxWidth: 800 });
-  text(ctx, formatCents(amount), 450, 160, { font: `800 84px ${DISPLAY}`, color: COLOR.red, align: 'center' });
+  text(ctx, formatCents(amount), 450, 160, { font: `96px ${DISPLAY}`, color: COLOR.ink, align: 'center' });
 
   const { size, data } = encode(payload, { border: 4 });
   // Whole pixels per square, or scanners see blurry edges.
@@ -129,7 +137,7 @@ export async function payNowImage(payload: string, to: string, amount: Cents): P
     row.forEach((dark, x) => dark && ctx.fillRect(start + x * unit, 220 + y * unit, unit, unit)),
   );
   text(ctx, 'PayNow · made by WhoChng?', 450, 1070, {
-    font: `500 32px ${BODY}`,
+    font: `32px ${BODY}`,
     color: COLOR.inkSoft,
     align: 'center',
   });
@@ -161,7 +169,7 @@ export async function shareImage(image: Blob, filename: string): Promise<'shared
 
 async function newCanvas(width: number, height: number) {
   // A canvas doesn't wait for web fonts by itself.
-  await Promise.all([document.fonts.load(`800 40px ${DISPLAY}`), document.fonts.load(`700 40px ${DISPLAY}`)]).catch(
+  await Promise.all([`40px ${DISPLAY}`, `40px ${BODY}`, `700 40px ${BODY}`].map((f) => document.fonts.load(f))).catch(
     () => {},
   );
   const canvas = document.createElement('canvas');
@@ -193,41 +201,63 @@ function text(ctx: CanvasRenderingContext2D, value: string, x: number, y: number
 }
 
 function heading(ctx: CanvasRenderingContext2D, value: string, x: number, y: number): void {
-  text(ctx, value, x, y, { font: `800 52px ${DISPLAY}`, color: COLOR.ink });
+  text(ctx, value, x, y, { font: `60px ${DISPLAY}`, color: COLOR.ink });
 }
 
 function card(ctx: CanvasRenderingContext2D, top: number, height: number): void {
-  ctx.fillStyle = COLOR.cream;
   ctx.beginPath();
-  ctx.roundRect(MARGIN, top, WIDTH - 2 * MARGIN, height, 48);
+  ctx.roundRect(MARGIN, top, WIDTH - 2 * MARGIN, height, [58, 46, 62, 44]);
+  ctx.fillStyle = COLOR.cream;
   ctx.fill();
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = COLOR.ink;
+  ctx.stroke();
 }
 
 function rule(ctx: CanvasRenderingContext2D, from: number, to: number, y: number): void {
   ctx.fillStyle = COLOR.line;
-  ctx.fillRect(from, y, to - from, 2);
+  ctx.fillRect(from, y - 2, to - from, 4);
 }
 
-function avatar(ctx: CanvasRenderingContext2D, mascot: string, x: number, y: number, radius: number): void {
-  const { emoji, tint } = mascotFor(mascot);
-  ctx.fillStyle = tint;
+/** Fat letters with a thick outline around them. */
+function outlined(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, style: TextStyle): void {
+  ctx.font = style.font;
+  ctx.textAlign = 'left';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 18;
+  ctx.strokeStyle = COLOR.ink;
+  ctx.strokeText(value, x, y);
+  text(ctx, value, x, y, style);
+}
+
+function arrow(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y + 2);
+  ctx.lineTo(x + 44, y - 2);
+  ctx.moveTo(x + 28, y - 16);
+  ctx.lineTo(x + 46, y - 2);
+  ctx.lineTo(x + 30, y + 16);
+  ctx.lineWidth = 8;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = COLOR.ink;
+  ctx.stroke();
+}
+
+/** Someone's face in a circle, happy or not depending on the amount. */
+async function face(ctx: CanvasRenderingContext2D, mascot: string, amount: Cents, x: number, y: number) {
+  const radius = 42;
+  const picture = await characterImage(mascot, { pose: moodFor(amount), faceOnly: true, width: 2 * radius });
+  ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, 2 * Math.PI);
+  ctx.fillStyle = characterFor(mascot).color;
   ctx.fill();
-  text(ctx, emoji, x, y + radius * 0.08, { font: `${radius * 1.15}px ${BODY}`, color: COLOR.ink, align: 'center' });
-}
-
-function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(Math.PI / 4);
-  ctx.beginPath();
-  ctx.roundRect(-54, -54, 108, 108, 20);
-  ctx.fillStyle = COLOR.redDark;
-  ctx.fill();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = COLOR.gold;
-  ctx.stroke();
+  ctx.clip();
+  ctx.drawImage(picture, x - radius, y - radius, 2 * radius, 2 * radius);
   ctx.restore();
-  text(ctx, '發', x, y + 4, { font: `700 76px ${HAN}`, color: COLOR.gold, align: 'center' });
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, 2 * Math.PI);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = COLOR.ink;
+  ctx.stroke();
 }

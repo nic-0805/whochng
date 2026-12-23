@@ -1,18 +1,20 @@
 import type { Navigate } from './App';
+import { characterFor } from './characters';
 import type { Game } from './lib/game';
+import { usePageColor } from './lib/usePageColor';
 import { useRoundToast } from './lib/useRoundToast';
 import { History } from './screens/History';
 import { Settle } from './screens/Settle';
 import { Table } from './screens/Table';
-import { cx } from './ui';
+import { Screen, cx } from './ui';
 
 export type Tab = 'table' | 'history' | 'settle';
 export type GameView = { name: 'players' } | { name: Tab };
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'table', label: 'Table', icon: '🀄' },
-  { id: 'history', label: 'Rounds', icon: '📜' },
-  { id: 'settle', label: 'Settle up', icon: '🧧' },
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'table', label: 'Table' },
+  { id: 'history', label: 'Rounds' },
+  { id: 'settle', label: 'Settle up' },
 ];
 
 /** The game itself: table, rounds, settling up. The same for one phone and for rooms. */
@@ -35,37 +37,28 @@ export function GameScreens({
   const { session, room } = game;
 
   useRoundToast(session, game.access.meId, onToast);
+  // Your phone is your colour. A shared one is the banker's.
+  const face = session.players.find((p) => p.id === (game.access.meId ?? session.bankerId));
+  usePageColor(characterFor(face?.mascot ?? '').color);
   const tab = view.name;
   const flagged = session.rounds.filter((r) => r.flaggedBy.length > 0).length;
   return (
-    <main className="mx-auto min-h-dvh max-w-md px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-24">
-      <header className="mb-4 flex items-center gap-2 text-cream">
+    <Screen className="pb-[calc(4.75rem+env(safe-area-inset-bottom))]">
+      <header className="mb-2 short:mb-0.5 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => navigate('')}
-          className="flex items-center gap-2 rounded-xl py-1 pr-2"
+          className="font-display text-2xl leading-none"
           aria-label="Home"
         >
-          <span className="grid size-9 rotate-45 place-items-center rounded-lg border-2 border-gold bg-imperial-dark">
-            <span className="-rotate-45 font-han text-lg font-bold text-gold">發</span>
-          </span>
-          <span className="font-display text-2xl font-extrabold">
-            WhoChng<span className="text-gold">?</span>
-          </span>
+          WhoChng?
         </button>
-        <span className="flex-1" />
         <button
           type="button"
           onClick={() => navigate(`${base}players`)}
-          className="shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-sm font-bold"
+          className="inked blob-sm min-h-9 shrink-0 bg-cream px-3 font-bold"
         >
-          {room ? (
-            `Room ${room.code}`
-          ) : (
-            <>
-              <span aria-hidden>⚙︎ </span>Players & rules
-            </>
-          )}
+          {room ? `Room ${room.code}` : 'Players & rules'}
         </button>
       </header>
 
@@ -73,8 +66,8 @@ export function GameScreens({
       {tab === 'history' && <History game={game} onError={onToast} />}
       {tab === 'settle' && <Settle game={game} onToast={onToast} onEndGame={onEndGame} />}
 
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-imperial-deep/95 backdrop-blur">
-        <ul className="mx-auto grid max-w-md grid-cols-3">
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t-4 border-ink bg-cream px-3 pt-2">
+        <ul className="mx-auto grid max-w-md grid-cols-3 gap-1.5">
           {TABS.map((t) => (
             <li key={t.id}>
               <button
@@ -82,27 +75,28 @@ export function GameScreens({
                 onClick={() => navigate(base + t.id, { replace: true })}
                 aria-current={t.id === tab ? 'page' : undefined}
                 className={cx(
-                  'flex w-full flex-col items-center gap-0.5 pt-2 pb-1 text-xs font-bold',
-                  t.id === tab ? 'text-gold' : 'text-cream/60',
+                  'blob-sm flex min-h-11 w-full items-center justify-center gap-1.5 border-3 font-display text-lg leading-none',
+                  t.id === tab ? 'border-ink bg-sun' : 'border-transparent',
                 )}
               >
-                <span className="text-xl" aria-hidden>
-                  {t.icon}
-                </span>
-                <span>
-                  {t.label}
-                  {t.id === 'history' && flagged > 0 && (
-                    <>
-                      {' '}
-                      <span aria-label={`${flagged} flagged`}>🚩</span>
-                    </>
-                  )}
-                </span>
+                {t.label}
+                {t.id === 'history' && flagged > 0 && (
+                  <>
+                    {' '}
+                    <span
+                      role="img"
+                      aria-label={`${flagged} flagged`}
+                      className="grid size-6 place-items-center rounded-full border-2 border-ink bg-lose text-sm"
+                    >
+                      {flagged}
+                    </span>
+                  </>
+                )}
               </button>
             </li>
           ))}
         </ul>
       </nav>
-    </main>
+    </Screen>
   );
 }

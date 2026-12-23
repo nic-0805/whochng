@@ -1,43 +1,46 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource/bagel-fat-one/latin-400.css';
+@import '@fontsource/balsamiq-sans/latin-400.css';
+@import '@fontsource/balsamiq-sans/latin-700.css';
+
+/* Small phones, with the browser's own bars taking up space too. */
+@custom-variant short (@media (max-height: 600px));
 
 @theme {
-  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-han: 'Songti SC', 'Noto Serif SC', 'Noto Serif CJK SC', 'STSong', serif;
+  --font-display: 'Bagel Fat One', ui-rounded, system-ui, sans-serif;
+  --font-sans: 'Balsamiq Sans', ui-rounded, system-ui, sans-serif;
 
-  --color-imperial: #b3141c;
-  --color-imperial-dark: #7d0c12;
-  --color-imperial-deep: #5a080d;
-  --color-gold: #f5c542;
-  --color-gold-soft: #fbe3a0;
-  --color-gold-deep: #b8860b;
-  --color-cream: #fff6e5;
-  --color-paper: #fffbf3;
-  --color-ink: #2b1a14;
-  --color-ink-soft: #6b5048;
-  --color-line: #ecd9bd;
-  --color-win: #137a3a;
-  --color-lose: #c0141d;
+  --color-ink: #241611;
+  --color-ink-soft: #6b5347;
+  --color-cream: #fff6e2;
+  --color-paper: #fffdf4;
+  --color-line: #e8d6b5;
+  --color-sun: #ffd23f;
+  /* The bright ones are for filling shapes, the deep ones for text on cream. */
+  --color-win: #59c36a;
+  --color-win-deep: #1b7333;
+  --color-lose: #ff6b57;
+  --color-lose-deep: #b7301d;
+  /** The colour of whoever's phone this is. See usePageColor. */
+  --color-page: var(--page);
+}
+
+:root {
+  --page: #7cc7e8;
 }
 
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
-    background: var(--color-imperial-deep);
+    /* Bagel Fat One is as bold as it gets. Without this, browsers smear it to make it bolder. */
+    font-synthesis: none;
+    background-color: var(--page);
+    transition: background-color 250ms;
   }
 
   body {
     @apply font-sans text-ink antialiased;
     min-height: 100dvh;
-    background-color: var(--color-imperial);
-    /* Faint gold coin pattern on lucky red. */
-    background-image:
-      radial-gradient(circle at 25% 25%, rgb(245 197 66 / 0.09) 0 7px, transparent 8px),
-      radial-gradient(circle at 75% 75%, rgb(245 197 66 / 0.06) 0 4px, transparent 5px),
-      linear-gradient(180deg, var(--color-imperial) 0%, var(--color-imperial-dark) 100%);
-    background-size: 56px 56px, 56px 56px, 100% 100%;
-    background-attachment: fixed;
   }
 
   button {
@@ -49,8 +52,54 @@
   }
 
   :focus-visible {
-    outline: 3px solid var(--color-gold);
-    outline-offset: 2px;
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+}
+
+/* Everything is drawn with the same thick pen, and nothing has two equal corners. */
+@utility inked {
+  border: 3.5px solid var(--color-ink);
+}
+
+@utility blob {
+  border-radius: 26px 21px 28px 20px;
+}
+
+@utility blob-sm {
+  border-radius: 16px 13px 18px 12px;
+}
+
+/* A button you can press down. */
+@utility chunky {
+  box-shadow: 0 5px 0 var(--color-ink);
+  transition:
+    transform 80ms,
+    box-shadow 80ms;
+
+  &:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 var(--color-ink);
+  }
+}
+
+/*
+ * Fat letters with a thick outline around them. The outline is a copy behind the text, because a
+ * text stroke on its own eats into the letters. Needs data-text with the same text.
+ */
+@utility outlined {
+  display: inline-block;
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: attr(data-text);
+    content: attr(data-text) / '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    color: var(--color-ink);
+    -webkit-text-stroke: 0.13em var(--color-ink);
   }
 }
 
@@ -58,8 +107,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+@utility safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
 @utility safe-bottom {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
 }
 
 @keyframes sheet-up {
@@ -82,11 +139,11 @@
 
 @keyframes pop {
   0% {
-    transform: scale(0.9);
+    transform: scale(0.8) rotate(-3deg);
     opacity: 0;
   }
   60% {
-    transform: scale(1.04);
+    transform: scale(1.06) rotate(1deg);
     opacity: 1;
   }
   100% {

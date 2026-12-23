@@ -3,7 +3,7 @@ import { formatCents, formatMobile, payNowPayload, type Player, type Transfer } 
 import { QrCode } from './QrCode';
 import { payNowImage, shareImage } from './lib/images';
 import { useImage } from './lib/useImage';
-import { Button } from './ui';
+import { Button, TextButton, cx, inputLook } from './ui';
 
 /** One payment as a PayNow QR. Shown to the payer, or by the receiver for the payer to scan. */
 export function PayNowQr({
@@ -40,26 +40,25 @@ export function PayNowQr({
 
   return (
     <div className="grid grid-cols-1 justify-items-center gap-3">
-      <p className="tabular font-display text-4xl font-extrabold text-imperial">{formatCents(amount)}</p>
+      <p className="outlined font-display text-5xl leading-none text-sun" data-text={formatCents(amount)}>
+        {formatCents(amount)}
+      </p>
       <QrCode
         text={payload}
         label={`PayNow QR to pay ${to.name} ${formatCents(amount)}`}
-        className="w-full max-w-64 rounded-2xl"
+        className="inked blob w-full max-w-60"
       />
       <p className="text-center text-sm text-ink-soft">
         Scan with any bank app that has PayNow. Check the name it shows before you pay.
       </p>
       {!showing && (
         <>
-          <Button variant="gold" block disabled={!image} onClick={save}>
+          <Button block disabled={!image} onClick={save}>
             Save QR image
           </Button>
           <p className="text-center text-sm text-ink-soft">
             Paying with this phone? Save the QR, then open it from your bank app's scanner. Or pay{' '}
-            <button type="button" className="font-semibold text-imperial underline" onClick={copy}>
-              {formatMobile(mobile)}
-            </button>{' '}
-            yourself.
+            <TextButton onClick={copy}>{formatMobile(mobile)}</TextButton> yourself.
           </p>
         </>
       )}
@@ -134,19 +133,19 @@ export function PayNowForm({
             setText(e.target.value);
             setError(null);
           }}
-          className="min-h-12 min-w-0 flex-1 rounded-2xl bg-paper px-4 text-lg ring-1 ring-line outline-none focus:ring-2 focus:ring-imperial"
+          className={cx(inputLook, 'min-h-13 flex-1 text-lg font-bold')}
         />
         <Button type="submit" disabled={busy || text.trim() === ''}>
           Save
         </Button>
       </div>
       {error && (
-        <p className="mt-2 text-sm text-lose" role="alert">
+        <p className="mt-2 font-bold text-lose-deep" role="alert">
           {error}
         </p>
       )}
       {current && (
-        <Button variant="ghost" block className="mt-2 text-base" disabled={busy} onClick={() => submit(null)}>
+        <Button variant="quiet" small block className="mt-2" disabled={busy} onClick={() => submit(null)}>
           Remove this number
         </Button>
       )}

@@ -1,27 +1,26 @@
 import { useEffect, useState } from 'react';
 import { ROOM_CODE_LENGTH, normalizeRoomCode, type RoomPreview } from '@whochng/core';
-import { SeatForm } from '../SeatForm';
+import { SeatPage } from '../SeatForm';
+import { CharacterArt } from '../characters';
 import { createRoom, findRoom, joinRoom } from '../lib/rooms';
-import { Button, Card, ScreenHeader } from '../ui';
+import { usePageColor } from '../lib/usePageColor';
+import { Button, Card, Screen, ScreenHeader, cx, inputLook } from '../ui';
 
+/** You'll be the host. Everyone else joins on their own phone with the code. */
 export function CreateRoom({ onSeated, onBack }: { onSeated: (code: string) => void; onBack: () => void }) {
   return (
-    <main className="mx-auto min-h-dvh max-w-md px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-8">
-      <ScreenHeader title="Create a room" onBack={onBack} />
-      <Card>
-        <p className="mb-4 text-ink-soft">You'll be the host. Everyone else joins on their own phone with a code.</p>
-        <SeatForm
-          submitLabel="Create"
-          autoFocus
-          onSubmit={async (name, mascot) => {
-            const result = await createRoom({ name, mascot });
-            if ('error' in result) return result.error;
-            onSeated(result.seat.code);
-            return null;
-          }}
-        />
-      </Card>
-    </main>
+    <Screen>
+      <ScreenHeader title="Who are you?" onBack={onBack} />
+      <SeatPage
+        submitLabel="Create"
+        onSubmit={async (name, mascot) => {
+          const result = await createRoom({ name, mascot });
+          if ('error' in result) return result.error;
+          onSeated(result.seat.code);
+          return null;
+        }}
+      />
+    </Screen>
   );
 }
 
@@ -38,14 +37,15 @@ export function JoinRoom({
   onBack: () => void;
 }) {
   return (
-    <main className="mx-auto min-h-dvh max-w-md px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-8">
+    <Screen>
       <ScreenHeader title={code ? `Join room ${code}` : 'Join a room'} onBack={onBack} />
-      <Card>{code ? <PickSeat key={code} code={code} onSeated={onSeated} /> : <EnterCode onCode={onCode} />}</Card>
-    </main>
+      {code ? <PickSeat key={code} code={code} onSeated={onSeated} /> : <EnterCode onCode={onCode} />}
+    </Screen>
   );
 }
 
 function EnterCode({ onCode }: { onCode: (code: string) => void }) {
+  usePageColor('#ff8fb6');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,13 +62,13 @@ function EnterCode({ onCode }: { onCode: (code: string) => void }) {
 
   return (
     <form
-      className="grid grid-cols-1 gap-4"
+      className="flex flex-1 flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <p className="text-ink-soft">Ask the host for the {ROOM_CODE_LENGTH}-letter code.</p>
+      <p className="text-lg font-bold">Ask the host for the {ROOM_CODE_LENGTH}-letter code.</p>
       <input
         aria-label="Room code"
         value={text}
@@ -82,16 +82,19 @@ function EnterCode({ onCode }: { onCode: (code: string) => void }) {
           setText(e.target.value.toUpperCase());
           setError(null);
         }}
-        className="w-full rounded-2xl bg-paper py-3 text-center font-display text-4xl font-extrabold tracking-[0.3em] ring-1 ring-line outline-none focus:ring-2 focus:ring-imperial"
+        className={cx(inputLook, 'py-3 text-center font-display text-6xl tracking-[0.15em]')}
       />
       {error && (
-        <p className="text-sm text-lose" role="alert">
+        <p className="font-bold" role="alert">
           {error}
         </p>
       )}
       <Button type="submit" block disabled={!code || busy}>
         Next
       </Button>
+      <div className="grid flex-1 content-center justify-items-center">
+        <CharacterArt mascot="back" className="h-52" />
+      </div>
     </form>
   );
 }
@@ -107,18 +110,17 @@ function PickSeat({ code, onSeated }: { code: string; onSeated: (code: string) =
     };
   }, [code]);
 
-  if (!found) return <p className="py-4 text-center text-ink-soft">Finding the room…</p>;
+  if (!found) return <p className="py-4 text-center text-lg font-bold">Finding the room…</p>;
   if ('error' in found) {
     return (
-      <p className="py-4 text-center" role="alert">
-        {found.error}
-      </p>
+      <Card className="text-center text-lg font-bold">
+        <p role="alert">{found.error}</p>
+      </Card>
     );
   }
   return (
-    <SeatForm
+    <SeatPage
       submitLabel="Join"
-      autoFocus
       taken={found.preview.mascots}
       onSubmit={async (name, mascot) => {
         const result = await joinRoom(code, { name, mascot });

@@ -3,26 +3,28 @@ import { MAX_PLAYERS, formatCents, hasResults, type Player } from '@whochng/core
 import { SeatForm } from '../SeatForm';
 import type { Game } from '../lib/game';
 import { newId } from '../lib/useLocalGame';
-import { Avatar, BottomBar, Button, Card, ScreenHeader } from '../ui';
+import { usePageColor } from '../lib/usePageColor';
+import { Avatar, BottomBar, Button, Card, Screen, ScreenHeader, TextButton } from '../ui';
 import { RulesSheet, rulesSummary } from './RulesSheet';
 
 /** Add players and set house rules. For one shared phone; rooms use the Lobby. */
 export function Players({ game, onDone, onBack }: { game: Game; onDone: () => void; onBack: () => void }) {
+  usePageColor('#ff8fb6');
   const { session } = game;
   const [rulesOpen, setRulesOpen] = useState(false);
   const started = hasResults(session);
   const enough = session.players.length >= 2;
 
   return (
-    <main className="mx-auto min-h-dvh max-w-md px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-28">
+    <Screen className="pb-28">
       <ScreenHeader title="Who's playing?" onBack={onBack} />
 
       <div className="grid grid-cols-1 gap-4">
-        <Card>
+        <Card className="py-2">
           {session.players.length === 0 ? (
-            <p className="py-2 text-center text-ink-soft">Add everyone at the table. The first person is the banker.</p>
+            <p className="py-1 text-center font-bold">Add everyone at the table. The first person is the banker.</p>
           ) : (
-            <ul className="divide-y divide-line">
+            <ul className="divide-y-2 divide-line">
               {session.players.map((p) => (
                 <PlayerRow key={p.id} game={game} player={p} />
               ))}
@@ -35,10 +37,10 @@ export function Players({ game, onDone, onBack }: { game: Game; onDone: () => vo
         <Card>
           <div className="flex items-start gap-3">
             <div className="flex-1">
-              <h2 className="font-display text-xl font-bold">House rules</h2>
+              <h2 className="font-display text-xl leading-tight">House rules</h2>
               <p className="mt-1 text-sm text-ink-soft">{rulesSummary(session)}</p>
             </div>
-            <Button variant="secondary" className="min-h-10 px-4 text-base" onClick={() => setRulesOpen(true)}>
+            <Button variant="secondary" small onClick={() => setRulesOpen(true)}>
               Edit
             </Button>
           </div>
@@ -46,13 +48,13 @@ export function Players({ game, onDone, onBack }: { game: Game; onDone: () => vo
       </div>
 
       <BottomBar>
-        <Button variant="gold" block disabled={!enough} onClick={onDone}>
+        <Button block disabled={!enough} onClick={onDone}>
           {started ? 'Back to the table' : enough ? 'Start playing' : 'Add at least 2 players'}
         </Button>
       </BottomBar>
 
       <RulesSheet open={rulesOpen} onClose={() => setRulesOpen(false)} game={game} />
-    </main>
+    </Screen>
   );
 }
 
@@ -63,20 +65,16 @@ function PlayerRow({ game, player }: { game: Game; player: Player }) {
   return (
     <li className="py-2.5">
       <div className="flex items-center gap-3">
-        <Avatar mascot={player.mascot} ring={isBanker} />
+        <Avatar mascot={player.mascot} banker={isBanker} />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-lg font-bold">{player.name}</p>
+          <p className="truncate font-display text-xl leading-tight">{player.name}</p>
           <p className="text-sm text-ink-soft">{isBanker ? 'Banker' : `Bet ${formatCents(player.bet)}`}</p>
         </div>
-        <button
-          type="button"
-          className="rounded-full px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-black/5"
-          onClick={async () => setError(await game.dispatch({ type: 'removePlayer', id: player.id }))}
-        >
+        <TextButton onClick={async () => setError(await game.dispatch({ type: 'removePlayer', id: player.id }))}>
           Remove
-        </button>
+        </TextButton>
       </div>
-      {error && <p className="mt-1 text-sm text-lose">{error}</p>}
+      {error && <p className="mt-1 text-sm font-bold text-lose-deep">{error}</p>}
     </li>
   );
 }
@@ -84,7 +82,7 @@ function PlayerRow({ game, player }: { game: Game; player: Player }) {
 function AddPlayer({ game }: { game: Game }) {
   return (
     <Card>
-      <h2 className="mb-3 font-display text-xl font-bold">Add a player</h2>
+      <h2 className="mb-3 font-display text-xl leading-tight">Add a player</h2>
       <SeatForm
         submitLabel="Add"
         resetAfter

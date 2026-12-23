@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { canRemove, rulesAccess, type Player } from '@whochng/core';
+import { CharacterArt, characterFor } from '../characters';
 import { QrCode } from '../QrCode';
 import { SeatForm } from '../SeatForm';
 import type { Game, RoomInfo } from '../lib/game';
 import { inviteLink } from '../lib/rooms';
-import { Avatar, BottomBar, Button, Card, ConfirmSheet, ScreenHeader, Sheet, cx } from '../ui';
+import { usePageColor } from '../lib/usePageColor';
+import { BottomBar, Button, Card, ConfirmSheet, Screen, ScreenHeader, Sheet, Tag, TextButton, cx } from '../ui';
 import { RulesSheet, rulesSummary } from './RulesSheet';
 
 /** The waiting room before the game, and the "Players & rules" page during it. */
@@ -24,6 +26,8 @@ export function Lobby({
   const { session, access } = game;
   const [rulesOpen, setRulesOpen] = useState(false);
   const [selected, setSelected] = useState<Player | null>(null);
+  const me = session.players.find((p) => p.id === access.meId);
+  usePageColor(characterFor(me?.mascot ?? '').color);
   const waiting = room.phase === 'lobby';
   const host = session.players.find((p) => p.id === room.hostId);
   const enough = session.players.length >= 2;
@@ -33,77 +37,48 @@ export function Lobby({
   };
 
   return (
-    <main className="mx-auto min-h-dvh max-w-md px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-28">
+    <Screen className="pb-28">
       <ScreenHeader title={waiting ? 'Waiting room' : 'Players & rules'} onBack={onBack} />
 
       <div className="grid grid-cols-1 gap-4">
         <InviteCard code={room.code} onToast={onToast} />
 
-        <Card>
-          <h2 className="font-display text-xl font-bold">Players ({session.players.length})</h2>
-          <ul className="divide-y divide-line">
-            {session.players.map((p) => {
-              const online = room.online.includes(p.id);
-              const tags = [
-                p.id === access.meId && 'You',
-                p.id === room.hostId && 'Host',
-                p.id === session.bankerId && 'Banker',
-                p.sittingOut && 'Sitting out',
-                !online && 'Disconnected',
-              ].filter(Boolean);
-              const manageable = access.isHost || p.id === access.meId;
-              return (
-                <li key={p.id} className="flex items-center gap-3 py-2.5">
-                  <span className={cx('relative', !online && 'opacity-50')}>
-                    <Avatar mascot={p.mascot} ring={p.id === session.bankerId} />
-                    <span
-                      aria-hidden
-                      className={cx(
-                        'absolute right-0 bottom-0 size-3.5 rounded-full ring-2 ring-cream',
-                        online ? 'bg-win' : 'bg-ink-soft',
-                      )}
-                    />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-display text-lg font-bold">{p.name}</p>
-                    <p className="text-sm text-ink-soft">{tags.join(' · ')}</p>
-                  </div>
-                  {manageable && (
-                    <button
-                      type="button"
-                      className="rounded-full px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-black/5"
-                      aria-label={p.id === access.meId ? 'Edit your name and mascot' : `Manage ${p.name}`}
-                      onClick={() => setSelected(p)}
-                    >
-                      {p.id === access.meId ? 'Edit' : 'Manage'}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
+        <section>
+          <h2 className="mb-2 font-display text-2xl leading-none">Players ({session.players.length})</h2>
+          <ul className="grid grid-cols-3 gap-2.5">
+            {session.players.map((p) => (
+              <PlayerTile
+                key={p.id}
+                player={p}
+                online={room.online.includes(p.id)}
+                tags={[
+                  p.id === access.meId && 'You',
+                  p.id === room.hostId && 'Host',
+                  p.id === session.bankerId && 'Banker',
+                  p.sittingOut && 'Sitting out',
+                  !room.online.includes(p.id) && 'Disconnected',
+                ].filter((tag) => tag !== false)}
+                isMe={p.id === access.meId}
+                onManage={access.isHost || p.id === access.meId ? () => setSelected(p) : null}
+              />
+            ))}
           </ul>
           {!access.isHost && host && !room.online.includes(host.id) && (
-            <p className="mt-2 border-t border-line pt-3 text-sm text-ink-soft">
+            <p className="mt-3 text-center">
               {host.name} is disconnected.{' '}
-              <button
-                type="button"
-                className="font-semibold text-imperial underline"
-                onClick={() => run({ type: 'claimHost' })}
-              >
-                Take over as host
-              </button>
+              <TextButton onClick={() => run({ type: 'claimHost' })}>Take over as host</TextButton>
             </p>
           )}
-        </Card>
+        </section>
 
         <Card>
           <div className="flex items-start gap-3">
             <div className="flex-1">
-              <h2 className="font-display text-xl font-bold">House rules</h2>
+              <h2 className="font-display text-xl leading-tight">House rules</h2>
               <p className="mt-1 text-sm text-ink-soft">{rulesSummary(session)}</p>
             </div>
             {rulesAccess(access) !== 'none' && (
-              <Button variant="secondary" className="min-h-10 px-4 text-base" onClick={() => setRulesOpen(true)}>
+              <Button variant="secondary" small onClick={() => setRulesOpen(true)}>
                 Edit
               </Button>
             )}
@@ -113,21 +88,62 @@ export function Lobby({
 
       <BottomBar>
         {!waiting ? (
-          <Button variant="gold" block onClick={onDone}>
+          <Button block onClick={onDone}>
             Back to the table
           </Button>
         ) : access.isHost ? (
-          <Button variant="gold" block disabled={!enough} onClick={() => run({ type: 'startGame' })}>
+          <Button block disabled={!enough} onClick={() => run({ type: 'startGame' })}>
             {enough ? 'Start the game' : 'Waiting for someone to join…'}
           </Button>
         ) : (
-          <p className="py-3 text-center font-semibold text-cream">Waiting for {host?.name ?? 'the host'} to start…</p>
+          <p className="py-3 text-center font-display text-xl">Waiting for {host?.name ?? 'the host'} to start…</p>
         )}
       </BottomBar>
 
       <RulesSheet open={rulesOpen} onClose={() => setRulesOpen(false)} game={game} />
       <PlayerSheet game={game} room={room} player={selected} onClose={() => setSelected(null)} onToast={onToast} />
-    </main>
+    </Screen>
+  );
+}
+
+/** Everyone who's here, standing around. */
+function PlayerTile({
+  player,
+  online,
+  tags,
+  isMe,
+  onManage,
+}: {
+  player: Player;
+  online: boolean;
+  tags: string[];
+  isMe: boolean;
+  onManage: (() => void) | null;
+}) {
+  return (
+    <li
+      className="inked blob flex min-w-0 flex-col items-center px-1 pt-2 pb-1.5 text-center"
+      style={{ backgroundColor: characterFor(player.mascot).color }}
+    >
+      <CharacterArt mascot={player.mascot} className={cx('h-22', !online && 'opacity-40')} />
+      <p className="mt-1 w-full truncate font-display text-lg leading-tight">{player.name}</p>
+      <div className="flex flex-1 flex-wrap content-start justify-center gap-1 py-0.5">
+        {tags.map((tag) => (
+          <Tag key={tag} className="text-xs">
+            {tag}
+          </Tag>
+        ))}
+      </div>
+      {onManage && (
+        <TextButton
+          className="text-sm"
+          aria-label={isMe ? 'Edit your name and character' : `Manage ${player.name}`}
+          onClick={onManage}
+        >
+          {isMe ? 'Edit' : 'Manage'}
+        </TextButton>
+      )}
+    </li>
   );
 }
 
@@ -148,12 +164,16 @@ function InviteCard({ code, onToast }: { code: string; onToast: (message: string
   };
 
   return (
-    <Card className="flex items-center gap-4 border-2 border-gold">
-      <QrCode text={link} label={`QR code to join room ${code}`} className="size-28 shrink-0 rounded-xl" />
+    <Card className="flex items-center gap-4">
+      <QrCode
+        text={link}
+        label={`QR code to join room ${code}`}
+        className="blob-sm size-28 shrink-0 border-3 border-ink"
+      />
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-bold tracking-widest text-gold-deep uppercase">Room code</p>
-        <p className="font-display text-4xl font-extrabold tracking-widest">{code}</p>
-        <Button variant="secondary" className="mt-2 min-h-10 px-4 text-base" onClick={share}>
+        <p className="font-bold">Room code</p>
+        <p className="font-display text-5xl leading-none tracking-wide">{code}</p>
+        <Button small className="mt-2.5 mb-1" onClick={share}>
           Share invite
         </Button>
       </div>
@@ -220,7 +240,7 @@ function PlayerSheet({
                   ledger. Sit out from the table instead.
                 </p>
               ) : (
-                <Button variant="ghost" block onClick={() => setConfirming(player)}>
+                <Button variant="quiet" small block onClick={() => setConfirming(player)}>
                   {isMe ? 'Leave this room' : `Remove ${player.name}`}
                 </Button>
               ))}

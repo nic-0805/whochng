@@ -1,6 +1,6 @@
 import { useEffect, useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { formatCents, type Cents } from '@whochng/core';
-import { mascotFor } from './mascots';
+import { CharacterArt, characterFor, type Mood } from './characters';
 
 export function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ');
@@ -8,82 +8,128 @@ export function cx(...classes: (string | false | null | undefined)[]): string {
 
 // ---------------------------------------------------------------------------
 
-const AVATAR_SIZES = {
-  sm: 'size-9 text-xl',
-  md: 'size-12 text-2xl',
-  lg: 'size-16 text-4xl',
-  xl: 'size-24 text-6xl',
-} as const;
+const AVATAR_SIZES = { sm: 'size-10', md: 'size-13', lg: 'size-16' } as const;
 
+/** Someone's face in a circle of their colour. The banker's has square shoulders and a red frame. */
 export function Avatar({
   mascot,
+  mood = 'normal',
   size = 'md',
-  ring = false,
+  banker = false,
 }: {
   mascot: string;
+  mood?: Mood;
   size?: keyof typeof AVATAR_SIZES;
-  ring?: boolean;
+  banker?: boolean;
 }) {
-  const m = mascotFor(mascot);
   return (
     <span
-      role="img"
-      aria-label={m.name}
-      title={m.name}
       className={cx(
-        'inline-grid shrink-0 place-items-center rounded-full border-2 leading-none select-none',
-        ring ? 'border-gold shadow-[0_0_0_3px_rgb(245_197_66/0.35)]' : 'border-white/70',
+        'block shrink-0 overflow-hidden border-3 border-ink',
+        banker ? 'blob-sm shadow-[0_0_0_3.5px_#e8432e]' : 'rounded-full',
         AVATAR_SIZES[size],
       )}
-      style={{ backgroundColor: m.tint }}
+      style={{ backgroundColor: characterFor(mascot).color }}
     >
-      {m.emoji}
+      <CharacterArt mascot={mascot} pose={mood} faceOnly className="size-full" />
     </span>
   );
 }
 
 // ---------------------------------------------------------------------------
 
-export function Money({ cents, signed = false, className }: { cents: Cents; signed?: boolean; className?: string }) {
-  const tone = !signed || cents === 0 ? '' : cents > 0 ? 'text-win' : 'text-lose';
+export function Money({
+  cents,
+  signed = false,
+  plain = false,
+  className,
+}: {
+  cents: Cents;
+  signed?: boolean;
+  /** No green or red, for on top of a colour. */
+  plain?: boolean;
+  className?: string;
+}) {
+  const tone = !signed || plain || cents === 0 ? '' : cents > 0 ? 'text-win-deep' : 'text-lose-deep';
+  return <span className={cx('tabular font-display', tone, className)}>{formatCents(cents, { signed })}</span>;
+}
+
+/** The number everyone is here for, as big as fits across the nearest @container. */
+export function BigTotal({ cents, max }: { cents: Cents; /** The size of a short total, in rem. */ max: number }) {
+  const text = formatCents(cents, { signed: true });
+  // With its outline, a letter is about two thirds as wide as it is tall.
+  const width = text.length * 0.66;
   return (
-    <span className={cx('tabular font-display font-semibold', tone, className)}>{formatCents(cents, { signed })}</span>
+    <span
+      data-text={text}
+      className={cx(
+        'outlined font-display leading-none whitespace-nowrap',
+        cents === 0 ? 'text-cream' : cents > 0 ? 'text-win' : 'text-lose',
+      )}
+      style={{ fontSize: `min(${max}rem, 14dvh, ${100 / width}cqw)` }}
+    >
+      {text}
+    </span>
   );
 }
 
 // ---------------------------------------------------------------------------
 
-type ButtonVariant = 'primary' | 'gold' | 'secondary' | 'ghost' | 'onRed' | 'danger';
+/** A button that can't be pressed yet is only an outline. */
+const OFF = 'disabled:border-ink/35 disabled:bg-paper/35 disabled:text-ink/45 disabled:shadow-none';
 
-const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary:
-    'bg-imperial text-cream shadow-[0_3px_0_var(--color-imperial-deep)] active:translate-y-[2px] active:shadow-none',
-  gold: 'bg-gold text-imperial-deep shadow-[0_3px_0_var(--color-gold-deep)] active:translate-y-[2px] active:shadow-none',
-  secondary: 'bg-paper text-ink border border-line',
-  ghost: 'text-ink-soft hover:bg-black/5',
-  /** A quiet button placed directly on the red background. */
-  onRed: 'text-cream hover:bg-white/10',
-  danger: 'bg-lose text-white',
-};
+const BUTTON_VARIANTS = {
+  primary: `inked blob chunky bg-sun ${OFF}`,
+  secondary: `inked blob chunky bg-cream ${OFF}`,
+  danger: `inked blob chunky bg-lose ${OFF}`,
+  /** Only words, for things you rarely need. */
+  quiet: 'underline decoration-2 underline-offset-4 disabled:opacity-45',
+} as const;
 
 export function Button({
   variant = 'primary',
+  small = false,
   block = false,
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; block?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: keyof typeof BUTTON_VARIANTS;
+  small?: boolean;
+  block?: boolean;
+}) {
   return (
     <button
       type="button"
       {...props}
       className={cx(
-        'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 font-display text-lg font-bold transition',
-        'disabled:opacity-45 disabled:shadow-none disabled:active:translate-y-0',
+        'inline-flex items-center justify-center gap-2 text-center leading-tight',
+        variant === 'quiet' ? 'font-bold' : 'font-display',
+        small ? 'min-h-10 px-4 text-base' : 'min-h-13 px-5 text-xl',
         BUTTON_VARIANTS[variant],
         block && 'w-full',
         className,
       )}
     />
+  );
+}
+
+/** Underlined words you can tap, inside or next to a sentence. */
+export function TextButton({ className, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cx('min-h-8 font-bold underline decoration-2 underline-offset-3', className)}
+    />
+  );
+}
+
+/** A small paper label. */
+export function Tag({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <span className={cx('inline-block rounded-lg border-2 border-ink bg-cream px-1.5 text-sm font-bold', className)}>
+      {children}
+    </span>
   );
 }
 
@@ -117,10 +163,10 @@ export function Sheet({
       aria-modal="true"
       aria-labelledby={titleId}
     >
-      <button aria-label="Close" className="animate-fade-in absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="animate-sheet-up safe-bottom relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-cream px-5 pt-3">
-        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
-        <h2 id={titleId} className="mb-4 font-display text-2xl font-bold">
+      <button aria-label="Close" className="animate-fade-in absolute inset-0 bg-ink/60" onClick={onClose} />
+      <div className="animate-sheet-up safe-bottom relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[2rem] border-x-4 border-t-4 border-ink bg-cream px-5 pt-3">
+        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-ink" />
+        <h2 id={titleId} className="mb-4 font-display text-3xl leading-none">
           {title}
         </h2>
         {children}
@@ -183,7 +229,7 @@ export function Toggle({
   return (
     <label className="flex cursor-pointer items-center gap-3 py-2.5">
       <span className="flex-1">
-        <span className="block font-semibold">{label}</span>
+        <span className="block font-bold">{label}</span>
         {hint && <span className="block text-sm text-ink-soft">{hint}</span>}
       </span>
       <input
@@ -196,14 +242,15 @@ export function Toggle({
       <span
         aria-hidden
         className={cx(
-          'relative h-7 w-12 shrink-0 rounded-full transition peer-focus-visible:outline-3 peer-focus-visible:outline-gold',
-          checked ? 'bg-imperial' : 'bg-line',
+          'relative h-8 w-14 shrink-0 rounded-full border-3 border-ink transition',
+          'peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ink',
+          checked ? 'bg-win' : 'bg-line',
         )}
       >
         <span
           className={cx(
-            'absolute top-0.5 size-6 rounded-full bg-white shadow transition-all',
-            checked ? 'left-[22px]' : 'left-0.5',
+            'absolute -top-0.5 -left-0.5 size-7.5 rounded-full border-3 border-ink bg-paper transition',
+            checked && 'translate-x-6',
           )}
         />
       </span>
@@ -231,17 +278,17 @@ export function Stepper({
       <button
         type="button"
         aria-label={`Less ${label}`}
-        className="grid size-9 place-items-center rounded-full bg-paper text-xl font-bold ring-1 ring-line disabled:opacity-40"
+        className="grid size-10 place-items-center rounded-full border-3 border-ink bg-paper text-xl leading-none font-bold disabled:opacity-40"
         disabled={value <= min}
         onClick={() => onChange(Math.max(min, value - 1))}
       >
         −
       </button>
-      <span className="tabular min-w-12 text-center font-display text-lg font-bold">{format(value)}</span>
+      <span className="tabular min-w-11 text-center font-display text-lg">{format(value)}</span>
       <button
         type="button"
         aria-label={`More ${label}`}
-        className="grid size-9 place-items-center rounded-full bg-paper text-xl font-bold ring-1 ring-line disabled:opacity-40"
+        className="grid size-10 place-items-center rounded-full border-3 border-ink bg-paper text-xl leading-none font-bold disabled:opacity-40"
         disabled={value >= max}
         onClick={() => onChange(Math.min(max, value + 1))}
       >
@@ -263,29 +310,37 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
   if (!message) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-4" role="alert">
-      <div className="animate-pop pointer-events-auto max-w-md rounded-2xl bg-ink px-4 py-3 text-center text-cream shadow-lg">
+      <div className="animate-pop inked blob pointer-events-auto max-w-md bg-paper px-4 py-2.5 text-center font-bold">
         {message}
       </div>
     </div>
   );
 }
 
-/** Cream content card used across screens. */
+/** A piece of paper to put things on. */
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <section className={cx('min-w-0 rounded-3xl bg-cream p-4 shadow-[0_6px_0_rgb(0_0_0/0.15)]', className)}>
-      {children}
-    </section>
-  );
+  return <section className={cx('inked blob min-w-0 bg-cream p-4', className)}>{children}</section>;
+}
+
+/** The space every screen lives in: a phone's width, even on a big screen. */
+export function Screen({ className, children }: { className?: string; children: ReactNode }) {
+  return <main className={cx('safe-top mx-auto flex min-h-dvh max-w-md flex-col px-4', className)}>{children}</main>;
 }
 
 export function ScreenHeader({ title, onBack }: { title: string; onBack: () => void }) {
   return (
-    <header className="mb-4 flex items-center gap-2 text-cream">
-      <button type="button" onClick={onBack} className="rounded-full px-2 py-1 text-2xl" aria-label="Back">
-        ←
+    <header className="mb-3 flex items-center gap-3">
+      <button
+        type="button"
+        onClick={onBack}
+        className="grid size-10 shrink-0 place-items-center rounded-full border-3 border-ink bg-cream"
+        aria-label="Back"
+      >
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden>
+          <path d="M15 4 L7 12 L15 20" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
-      <h1 className="flex-1 font-display text-3xl font-extrabold">{title}</h1>
+      <h1 className="flex-1 font-display text-3xl leading-none">{title}</h1>
     </header>
   );
 }
@@ -293,8 +348,12 @@ export function ScreenHeader({ title, onBack }: { title: string; onBack: () => v
 /** Main action pinned to the bottom of the screen, within thumb reach. */
 export function BottomBar({ children }: { children: ReactNode }) {
   return (
-    <div className="safe-bottom fixed inset-x-0 bottom-0 z-10 bg-gradient-to-t from-imperial-deep via-imperial-deep/90 to-transparent px-4 pt-6">
-      <div className="mx-auto max-w-md">{children}</div>
+    <div className="safe-bottom fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-page from-75% to-transparent px-4 pt-6">
+      <div className="mx-auto max-w-md pb-2">{children}</div>
     </div>
   );
 }
+
+/** A box to type in. */
+export const inputLook =
+  'inked blob-sm w-full min-w-0 bg-paper px-4 outline-none placeholder:text-ink-soft/60 focus-within:bg-white';

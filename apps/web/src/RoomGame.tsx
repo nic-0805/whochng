@@ -6,6 +6,7 @@ import type { Game, RoomInfo } from './lib/game';
 import { savedSeat } from './lib/rooms';
 import { useRoom } from './lib/useRoom';
 import { Lobby } from './screens/Lobby';
+import { TextButton } from './ui';
 
 /** A game in a room: connects this phone, then shows the lobby or the game. */
 export function RoomGame({
@@ -53,12 +54,12 @@ export function RoomGame({
 
   if (!game) {
     return (
-      <main className="grid min-h-dvh place-items-center px-6 text-center text-cream">
+      <main className="grid min-h-dvh place-items-center px-6 text-center">
         <div>
-          <p className="font-display text-2xl font-bold">Joining room {code}…</p>
-          <button type="button" className="mt-4 text-sm text-cream/70 underline" onClick={() => navigate('')}>
+          <p className="font-display text-3xl">Joining room {code}…</p>
+          <TextButton className="mt-3" onClick={() => navigate('')}>
             Back to home
-          </button>
+          </TextButton>
         </div>
       </main>
     );
@@ -78,10 +79,7 @@ export function RoomGame({
         <GameScreens game={game} view={view} base={base} navigate={navigate} onToast={onToast} onEndGame={null} />
       )}
       {status !== 'live' && (
-        <p
-          role="status"
-          className="fixed inset-x-0 top-0 z-30 bg-ink py-1.5 text-center text-sm font-semibold text-cream"
-        >
+        <p role="status" className="fixed inset-x-0 top-0 z-30 bg-ink py-1.5 text-center text-sm font-bold text-cream">
           Reconnecting…
         </p>
       )}

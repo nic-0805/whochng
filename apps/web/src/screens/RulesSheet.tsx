@@ -10,7 +10,7 @@ import {
 } from '@whochng/core';
 import { SPECIAL_LABELS } from '../game-ui';
 import type { Game } from '../lib/game';
-import { Button, Sheet, Stepper, Toggle } from '../ui';
+import { Button, Sheet, Stepper, Toggle, cx, inputLook } from '../ui';
 
 const SPECIAL_HINTS: Record<SpecialKind, string> = {
   banLuck: 'Ace + 10, J, Q or K',
@@ -72,7 +72,7 @@ function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
   return (
     <div className="grid grid-cols-1 gap-5 pb-2">
       {session.rounds.length > 0 && (
-        <p className="rounded-2xl bg-gold-soft/60 p-3 text-sm">
+        <p className="blob-sm border-2 border-ink bg-sun/50 p-3 text-sm">
           Changes apply from the next round. Rounds already played stay as they are.
         </p>
       )}
@@ -80,7 +80,7 @@ function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
       {everything && (
         <>
           <section>
-            <h3 className="font-display text-lg font-bold">Special hands</h3>
+            <h3 className="font-display text-xl leading-tight">Special hands</h3>
             <p className="mb-1 text-sm text-ink-soft">What each one pays. The same goes for the banker's hand.</p>
             <ul className="divide-y divide-line">
               {SPECIAL_KINDS.map((kind) => (
@@ -111,7 +111,7 @@ function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
       )}
 
       <section>
-        {everything && <h3 className="mb-2 font-display text-lg font-bold">Bets and banker</h3>}
+        {everything && <h3 className="mb-2 font-display text-xl leading-tight">Bets and banker</h3>}
         <div className="grid grid-cols-2 gap-3">
           <MoneyInput label="Min bet" value={minBetText} onChange={setMinBetText} />
           <MoneyInput label="Max bet" placeholder="No max" value={maxBetText} onChange={setMaxBetText} />
@@ -126,7 +126,7 @@ function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
             />
             {rotate !== null && (
               <div className="flex items-center justify-between pb-2">
-                <span className="font-semibold">Rounds per banker</span>
+                <span className="font-bold">Rounds per banker</span>
                 <Stepper label="rounds per banker" value={rotate} min={1} max={50} onChange={setRotate} />
               </div>
             )}
@@ -134,7 +134,7 @@ function RulesForm({ game, onClose }: { game: Game; onClose: () => void }) {
         )}
       </section>
 
-      {error && <p className="text-sm text-lose">{error}</p>}
+      {error && <p className="font-bold text-lose-deep">{error}</p>}
       <Button block onClick={save}>
         Save rules
       </Button>
@@ -154,16 +154,16 @@ function MoneyInput({
   placeholder?: string;
 }) {
   return (
-    <label className="grid gap-1">
-      <span className="text-sm font-semibold text-ink-soft">{label}</span>
-      <span className="flex items-center rounded-2xl bg-paper px-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-imperial">
-        <span className="font-display font-bold text-ink-soft">$</span>
+    <label className="grid grid-cols-1 gap-1">
+      <span className="font-bold">{label}</span>
+      <span className={cx(inputLook, 'flex items-center')}>
+        <span className="font-display text-xl">$</span>
         <input
           inputMode="decimal"
           value={value}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
-          className="tabular min-h-11 w-full bg-transparent pl-1 font-display text-lg font-bold outline-none"
+          className="tabular min-h-11 w-full bg-transparent pl-1 font-display text-xl outline-none placeholder:text-ink-soft/60"
         />
       </span>
     </label>

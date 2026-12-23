@@ -1,97 +1,140 @@
 import { useState } from 'react';
 import { MAX_NAME_LENGTH } from '@whochng/core';
-import { MASCOTS, firstFreeMascot } from './mascots';
-import { Button, cx } from './ui';
+import { CHARACTERS, CharacterArt, characterFor, randomFreeCharacter } from './characters';
+import { usePageColor } from './lib/usePageColor';
+import { Button, cx, inputLook } from './ui';
 
-/** Name + lucky mascot. Used for adding players, joining a room, and changing your look. */
-export function SeatForm({
-  submitLabel,
-  taken = [],
-  initial,
-  autoFocus = false,
-  resetAfter = false,
-  onSubmit,
-}: {
+interface SeatFormProps {
   submitLabel: string;
-  /** Mascots others have picked: shown faded, still allowed. */
+  /** Characters others have picked: shown faded, still allowed. */
   taken?: string[];
   initial?: { name: string; mascot: string };
-  autoFocus?: boolean;
   /** Clear the form after each success, for adding several people in a row. */
   resetAfter?: boolean;
   /** Resolves to a message if it didn't work, or null if it did. */
   onSubmit: (name: string, mascot: string) => Promise<string | null>;
-}) {
+}
+
+/** Who are you? A character and a name. Used for joining, adding players, and changing your look. */
+export function SeatForm(props: SeatFormProps) {
+  const seat = useSeat(props);
+  const character = characterFor(seat.mascot);
+  return (
+    <form onSubmit={seat.submit}>
+      <div className="mb-3 flex items-center gap-3">
+        <div className="inked blob w-28 shrink-0 p-1.5" style={{ backgroundColor: character.color }}>
+          <CharacterArt mascot={seat.mascot} className="overflow-visible" />
+        </div>
+        <div>
+          <p className="font-display text-2xl leading-none">{character.name}</p>
+          <p className="mt-1.5 text-ink-soft">{character.line}</p>
+        </div>
+      </div>
+      <Faces seat={seat} />
+      <NameAndSubmit seat={seat} submitLabel={props.submitLabel} />
+    </form>
+  );
+}
+
+/** The same, filling the screen: the first thing people do in the app. */
+export function SeatPage(props: SeatFormProps) {
+  const seat = useSeat(props);
+  const character = characterFor(seat.mascot);
+  usePageColor(character.color);
+  return (
+    <form onSubmit={seat.submit} className="flex flex-1 flex-col pb-4">
+      <div className="grid flex-1 content-center justify-items-center text-center">
+        <CharacterArt
+          key={seat.mascot}
+          mascot={seat.mascot}
+          className="animate-pop h-[clamp(8rem,calc(100dvh-26rem),19rem)] overflow-visible"
+        />
+        <p className="mt-2 font-display text-3xl leading-none">{character.name}</p>
+        <p className="mt-1.5 min-h-6 max-w-xs">{character.line}</p>
+      </div>
+      <div className="mt-3">
+        <Faces seat={seat} />
+        <NameAndSubmit seat={seat} submitLabel={props.submitLabel} />
+      </div>
+    </form>
+  );
+}
+
+function useSeat({ taken = [], initial, resetAfter = false, onSubmit }: SeatFormProps) {
   const [name, setName] = useState(initial?.name ?? '');
-  const [mascot, setMascot] = useState(() => initial?.mascot ?? firstFreeMascot(taken));
+  const [mascot, setMascot] = useState<string>(() => initial?.mascot ?? randomFreeCharacter(taken));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const submit = async () => {
+  const send = async () => {
     setBusy(true);
     const problem = await onSubmit(name, mascot);
     setBusy(false);
     setError(problem);
     if (!problem && resetAfter) {
       setName('');
-      setMascot(firstFreeMascot([...taken, mascot]));
+      setMascot(randomFreeCharacter([...taken, mascot]));
     }
   };
+  const submit = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    void send();
+  };
+  return { name, setName, mascot, setMascot, taken, error, busy, submit };
+}
 
+type Seat = ReturnType<typeof useSeat>;
+
+function Faces({ seat }: { seat: Seat }) {
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <div className="flex gap-2">
+    <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Character">
+      {CHARACTERS.map((c) => {
+        const selected = c.id === characterFor(seat.mascot).id;
+        return (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={c.name}
+            onClick={() => seat.setMascot(c.id)}
+            className={cx(
+              'blob-sm aspect-square overflow-hidden border-3 border-ink transition active:scale-95',
+              selected && 'scale-108 shadow-[0_0_0_3px_var(--color-paper),0_0_0_6px_var(--color-ink)]',
+              seat.taken.includes(c.id) && !selected && 'opacity-35',
+            )}
+            style={{ backgroundColor: c.color }}
+          >
+            <CharacterArt mascot={c.id} faceOnly className="size-full" />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function NameAndSubmit({ seat, submitLabel }: { seat: Seat; submitLabel: string }) {
+  return (
+    <>
+      <div className="mt-4 flex gap-2.5">
         <input
           aria-label="Player name"
           placeholder="Name"
-          value={name}
+          value={seat.name}
           maxLength={MAX_NAME_LENGTH}
-          autoFocus={autoFocus}
           autoComplete="off"
-          onChange={(e) => setName(e.target.value)}
-          className="min-h-12 min-w-0 flex-1 rounded-2xl bg-paper px-4 text-lg ring-1 ring-line outline-none focus:ring-2 focus:ring-imperial"
+          onChange={(e) => seat.setName(e.target.value)}
+          className={cx(inputLook, 'min-h-13 flex-1 text-lg font-bold')}
         />
-        <Button type="submit" disabled={busy || name.trim() === ''}>
+        <Button type="submit" disabled={seat.busy || seat.name.trim() === ''}>
           {submitLabel}
         </Button>
       </div>
-      {error && (
-        <p className="mt-2 text-sm text-lose" role="alert">
-          {error}
+      {seat.error && (
+        <p className="mt-3 font-bold text-lose-deep" role="alert">
+          {seat.error}
         </p>
       )}
-
-      <p className="mt-4 mb-2 text-sm font-semibold text-ink-soft">Pick a lucky mascot</p>
-      <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Mascot">
-        {MASCOTS.map((m) => {
-          const selected = m.id === mascot;
-          return (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              aria-label={m.name}
-              title={m.name}
-              onClick={() => setMascot(m.id)}
-              className={cx(
-                'grid aspect-square place-items-center rounded-2xl text-2xl transition active:scale-95',
-                selected ? 'ring-3 ring-imperial' : 'ring-1 ring-line',
-                taken.includes(m.id) && !selected && 'opacity-35',
-              )}
-              style={{ backgroundColor: m.tint }}
-            >
-              {m.emoji}
-            </button>
-          );
-        })}
-      </div>
-      <p className="mt-2 text-center text-sm font-semibold">{MASCOTS.find((m) => m.id === mascot)?.name}</p>
-    </form>
+    </>
   );
 }

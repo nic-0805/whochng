@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   canFixRound,
   canRunRounds,
+  entryAmount,
   type PlayerId,
   type ResultInput,
   type RoundEntry,
@@ -10,6 +11,7 @@ import {
 import { BetForm, ResultPad, resultLabel } from './game-ui';
 import type { Game } from './lib/game';
 import { Avatar, Button, Money, Sheet } from './ui';
+import { moodFor } from './characters';
 
 export interface ResultTarget {
   roundId: string;
@@ -81,35 +83,25 @@ function ResultForm({
   return (
     <div className="grid grid-cols-1 gap-3 pb-2">
       <div className="flex items-center gap-3">
-        <Avatar mascot={player.mascot} />
-        <p className="flex-1 text-ink-soft">
-          {recorded ? `Round ${recorded.number}` : 'This round'} · bet <Money cents={bet} className="text-ink" />
-          {entry && <span className="block font-semibold text-ink">{resultLabel(entry)}</span>}
+        <Avatar mascot={player.mascot} mood={moodFor(entry && entryAmount(entry))} size="lg" />
+        <p className="flex-1">
+          {recorded ? `Round ${recorded.number}` : 'This round'} · bet <Money cents={bet} />
+          {entry && <span className="block font-display text-2xl leading-tight">{resultLabel(entry)}</span>}
         </p>
         {recorded && entry && canFix && (
-          <Button variant="secondary" className="min-h-10 px-4 text-base" onClick={() => setChangingBet(true)}>
+          <Button variant="secondary" small onClick={() => setChangingBet(true)}>
             Change bet
           </Button>
         )}
       </div>
       <ResultPad bet={bet} rules={session.rules} onPick={(outcome, times) => void save({ outcome, times })} />
       {entry && (recorded ? canFix && entries.length > 1 : true) && (
-        <Button
-          variant="ghost"
-          block
-          className="text-base"
-          onClick={() => run({ type: 'clearResult', roundId, playerId })}
-        >
+        <Button variant="quiet" small block onClick={() => run({ type: 'clearResult', roundId, playerId })}>
           {recorded ? "Wasn't playing this round" : 'Take this back'}
         </Button>
       )}
       {!entry && !recorded && canFix && playerId !== access.meId && (
-        <Button
-          variant="ghost"
-          block
-          className="text-base"
-          onClick={() => run({ type: 'setSittingOut', playerId, sittingOut: true })}
-        >
+        <Button variant="quiet" small block onClick={() => run({ type: 'setSittingOut', playerId, sittingOut: true })}>
           {player.name} is sitting out
         </Button>
       )}

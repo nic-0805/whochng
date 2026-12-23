@@ -12,10 +12,11 @@ import {
   type Transfer,
 } from '@whochng/core';
 import { PayNowForm, PayNowQr } from '../PayNow';
+import { CharacterArt, characterFor, moodFor } from '../characters';
 import type { Game } from '../lib/game';
 import { resultsImage, shareImage } from '../lib/images';
 import { useImage } from '../lib/useImage';
-import { Avatar, Button, Card, ConfirmSheet, Money, Sheet, cx } from '../ui';
+import { Avatar, Button, Card, ConfirmSheet, Money, Sheet, Tag, cx } from '../ui';
 
 /** Plain-text summary to paste into the group chat. */
 export function summaryText(session: Session): string {
@@ -70,16 +71,19 @@ export function Settle({
 
   return (
     <div className="grid grid-cols-1 gap-4">
-      <Card>
-        <h2 className="mb-2 font-display text-xl font-extrabold">Who pays whom</h2>
+      <section>
+        <h2 className="mb-3 rotate-[-1.5deg] font-display text-4xl leading-none">Who pays whom</h2>
         {payments.length === 0 ? (
-          <p className="py-3 text-center text-ink-soft">
-            {hasResults(session) ? 'Everyone is even. Huat ah!' : 'Play a round first.'}
-          </p>
+          <Card className="grid justify-items-center text-center">
+            <CharacterArt mascot="koi" pose={hasResults(session) ? 'win' : 'normal'} className="h-32" />
+            <p className="mt-2 font-bold">
+              {hasResults(session) ? 'Everyone is even. Huat ah!' : 'Play a round first.'}
+            </p>
+          </Card>
         ) : (
-          <ul className="grid gap-2">
+          <ul className="grid grid-cols-1 gap-3">
             {payments.map((t) => (
-              <PaymentRow
+              <PaymentCard
                 key={`${t.from}-${t.to}`}
                 payment={t}
                 from={players.get(t.from)!}
@@ -93,7 +97,7 @@ export function Settle({
           </ul>
         )}
         {payments.length > 0 && (
-          <p className="mt-3 text-center text-xs text-ink-soft">
+          <p className="mt-2.5 text-center text-sm">
             {payments.length === 1 ? '1 payment settles' : `${payments.length} payments settle`} everything.{' '}
             {isMidRound(session)
               ? `Still waiting for ${waitingFor(session)
@@ -102,53 +106,44 @@ export function Settle({
               : 'Pay after the last round, because this changes as you play.'}
           </p>
         )}
-      </Card>
+      </section>
 
       {room && me && (
         <Card>
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
-              <h2 className="font-display text-lg font-bold">Your PayNow number</h2>
+              <h2 className="font-display text-xl leading-tight">Your PayNow number</h2>
               <p className="text-sm text-ink-soft">
                 {myNumber ? formatMobile(myNumber) : 'Add it so people who owe you get a QR.'}
               </p>
             </div>
-            <Button
-              variant="secondary"
-              className="min-h-10 px-4 text-base"
-              onClick={() => setSheet({ name: 'number', playerId: me })}
-            >
+            <Button variant="secondary" small onClick={() => setSheet({ name: 'number', playerId: me })}>
               {myNumber ? 'Change' : 'Add'}
             </Button>
           </div>
         </Card>
       )}
 
-      <Card className="px-2 py-1">
-        <h2 className="px-2 pt-2 font-display text-xl font-extrabold">Final totals</h2>
-        <ol aria-label="Final totals" className="divide-y divide-line">
+      <Card className="px-3 pt-3 pb-1.5">
+        <h2 className="mb-1 px-1 font-display text-2xl leading-none">Final totals</h2>
+        <ol aria-label="Final totals" className="divide-y-2 divide-line">
           {ranked.map((p, i) => (
-            <li key={p.id} className="flex items-center gap-3 px-2 py-2.5">
-              <span className="tabular w-5 text-center font-display font-bold text-ink-soft">{i + 1}</span>
-              <Avatar mascot={p.mascot} size="sm" />
-              <span className="flex-1 truncate font-semibold">{p.name}</span>
-              <Money cents={balances.get(p.id) ?? 0} signed className="text-lg" />
+            <li key={p.id} className="flex items-center gap-3 px-1 py-2">
+              <span className="tabular w-4 text-center font-display">{i + 1}</span>
+              <Avatar mascot={p.mascot} mood={moodFor(balances.get(p.id))} size="sm" />
+              <span className="min-w-0 flex-1 truncate text-lg font-bold">{p.name}</span>
+              <Money cents={balances.get(p.id) ?? 0} signed className="text-2xl" />
             </li>
           ))}
         </ol>
       </Card>
 
       <div className={cx('grid gap-3', onEndGame ? 'grid-cols-2' : 'grid-cols-1')}>
-        <Button
-          variant="gold"
-          className="text-base"
-          onClick={() => setSheet({ name: 'share' })}
-          disabled={!hasResults(session)}
-        >
+        <Button onClick={() => setSheet({ name: 'share' })} disabled={!hasResults(session)}>
           Share results
         </Button>
         {onEndGame && (
-          <Button variant="secondary" className="text-base" onClick={() => setConfirmEnd(true)}>
+          <Button variant="secondary" onClick={() => setConfirmEnd(true)}>
             End game
           </Button>
         )}
@@ -164,9 +159,10 @@ export function Settle({
             <PayNowQr payment={paying} to={payTo} mobile={payMobile} showing={payTo.id === me} onToast={onToast} />
             {!room && (
               <Button
-                variant="ghost"
+                variant="quiet"
+                small
                 block
-                className="mt-1 text-base"
+                className="mt-1"
                 onClick={() =>
                   setSheet({ name: 'number', playerId: payTo.id, thenPay: { from: paying.from, to: paying.to } })
                 }
@@ -227,7 +223,8 @@ function payTitle(payment: Transfer, players: Map<string, Player>, me: string | 
   return `${name(payment.from)} pays ${name(payment.to)}`;
 }
 
-function PaymentRow({
+/** The two of them, face to face, each on their own colour. */
+function PaymentCard({
   payment,
   from,
   to,
@@ -249,16 +246,17 @@ function PaymentRow({
   const action =
     from.id === me ? (
       hasNumber ? (
-        <Button className="min-h-10 px-4 text-base" onClick={onShowQr}>
+        <Button block onClick={onShowQr}>
           Pay with PayNow
         </Button>
       ) : (
-        <p className="text-sm text-ink-soft">{to.name} hasn't added a PayNow number yet.</p>
+        <p className="text-center text-sm">{to.name} hasn't added a PayNow number yet.</p>
       )
     ) : shared || to.id === me ? (
       <Button
-        variant="secondary"
-        className="min-h-10 px-4 text-base"
+        variant={shared ? 'secondary' : 'primary'}
+        small={shared}
+        block
         aria-label={shared ? `PayNow QR for ${from.name} to pay ${to.name}` : undefined}
         onClick={hasNumber ? onShowQr : onAddNumber}
       >
@@ -266,24 +264,37 @@ function PaymentRow({
       </Button>
     ) : null;
 
+  const amount = formatCents(payment.amount);
+  const [left, right] = [characterFor(from.mascot).color, characterFor(to.mascot).color];
   return (
-    <li className={cx('rounded-2xl bg-paper p-2 ring-1', action && !shared ? 'ring-2 ring-gold' : 'ring-line')}>
-      <div className="flex items-center gap-2">
-        <Avatar mascot={from.mascot} size="sm" />
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block truncate font-bold">{from.id === me ? 'You' : from.name}</span>
-          <span className="block truncate text-sm text-ink-soft">
-            {from.id === me ? 'pay' : 'pays'} {to.id === me ? 'you' : to.name}
-          </span>
+    <li className="inked blob overflow-hidden">
+      <div
+        className="relative flex justify-between px-3 pt-2"
+        style={{
+          backgroundImage: `linear-gradient(105deg, ${left} calc(50% - 2px), var(--color-ink) calc(50% - 2px) calc(50% + 2px), ${right} calc(50% + 2px))`,
+        }}
+      >
+        <Side mascot={from.mascot} pose="lose" label={from.id === me ? 'You pay' : `${from.name} pays`} />
+        <span
+          className="outlined absolute inset-x-0 top-9 text-center font-display leading-none text-sun"
+          style={{ fontSize: `${Math.min(3, 13 / amount.length)}rem` }}
+          data-text={amount}
+        >
+          {amount}
         </span>
-        <Money cents={payment.amount} className="text-xl text-imperial" />
-        <span aria-hidden className="text-ink-soft">
-          →
-        </span>
-        <Avatar mascot={to.mascot} size="sm" />
+        <Side mascot={to.mascot} pose="win" label={to.id === me ? 'You get' : `${to.name} gets`} />
       </div>
-      {action && <div className="mt-2 grid grid-cols-1 text-center">{action}</div>}
+      {action && <div className="border-t-[3.5px] border-ink bg-cream px-3 pt-2.5 pb-3.5">{action}</div>}
     </li>
+  );
+}
+
+function Side({ mascot, pose, label }: { mascot: string; pose: 'win' | 'lose'; label: string }) {
+  return (
+    <div className="grid w-[46%] justify-items-center">
+      <CharacterArt mascot={mascot} pose={pose} className="h-28" />
+      <Tag className="mt-1 mb-2 max-w-full truncate text-base">{label}</Tag>
+    </div>
   );
 }
 
@@ -308,12 +319,12 @@ function ShareResults({ session, onToast }: { session: Session; onToast: (messag
     <div className="grid grid-cols-1 gap-3 pb-2">
       <div className="grid min-h-48 place-items-center">
         {image ? (
-          <img src={image.url} alt="Final totals and who pays whom" className="max-h-[52dvh] rounded-2xl" />
+          <img src={image.url} alt="Final totals and who pays whom" className="inked blob max-h-[52dvh]" />
         ) : (
           <p className="text-ink-soft">Making the image…</p>
         )}
       </div>
-      <Button variant="gold" block disabled={!image} onClick={share}>
+      <Button block disabled={!image} onClick={share}>
         Share image
       </Button>
       <Button variant="secondary" block onClick={copy}>

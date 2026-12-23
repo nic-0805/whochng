@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   bankerAmount,
   canFixRound,
@@ -11,8 +11,9 @@ import {
   type SessionAction,
 } from '@whochng/core';
 import { ResultSheet, type ResultTarget } from '../ResultSheet';
+import { CharacterArt, moodFor } from '../characters';
 import type { Game } from '../lib/game';
-import { Avatar, Card, ConfirmSheet, Money } from '../ui';
+import { Avatar, Card, ConfirmSheet, Money, Tag, TextButton } from '../ui';
 
 const timeFormat = new Intl.DateTimeFormat('en-SG', { hour: 'numeric', minute: '2-digit' });
 
@@ -27,10 +28,11 @@ export function History({ game, onError }: { game: Game; onError: (message: stri
 
   if (session.rounds.length === 0) {
     return (
-      <Card className="py-10 text-center">
-        <p className="font-display text-xl font-bold">No rounds yet</p>
-        <p className="text-ink-soft">A round shows up here once everyone's result is in.</p>
-      </Card>
+      <div className="grid flex-1 content-center justify-items-center text-center">
+        <CharacterArt mascot="back" className="h-44" />
+        <p className="mt-3 font-display text-3xl leading-none">No rounds yet</p>
+        <p className="mt-2 max-w-64">A round shows up here once everyone's result is in.</p>
+      </div>
     );
   }
 
@@ -78,6 +80,9 @@ function RoundCard({
   const { session, access, room } = game;
   const { round, flaggedBy } = recorded;
   const canFix = canFixRound(access, recorded);
+  const canSet = (playerId: PlayerId) => canSetResult(access, session, recorded.id, playerId);
+  // Keep the amounts lined up when only some of the rows can be fixed.
+  const gap = round.entries.some((e) => canSet(e.playerId)) && <span className="w-7" />;
   const flaggedByMe = access.meId !== null && flaggedBy.includes(access.meId);
   const players = new Map(session.players.map((p) => [p.id, p]));
   const banker = players.get(round.bankerId);
@@ -87,31 +92,24 @@ function RoundCard({
 
   return (
     <li>
-      <Card className="py-3">
-        <div className="mb-2 flex items-center gap-2">
-          <h2 className="font-display text-lg font-extrabold">Round {recorded.number}</h2>
+      <Card className="px-3 pt-3 pb-2.5">
+        <div className="mb-1.5 flex items-center gap-2 px-1">
+          <h2 className="font-display text-2xl leading-none">Round {recorded.number}</h2>
           <span className="text-sm text-ink-soft">{timeFormat.format(recorded.playedAt)}</span>
-          {recorded.editedAt !== null && (
-            <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-bold text-imperial-deep">edited</span>
-          )}
+          {recorded.editedAt !== null && <Tag className="bg-sun text-xs">edited</Tag>}
           <span className="flex-1" />
           {canFix && (
-            <button
-              type="button"
-              onClick={onDelete}
-              className="min-h-8 rounded-full px-3 text-sm font-semibold text-ink-soft hover:bg-black/5"
-            >
+            <TextButton className="text-sm" onClick={onDelete}>
               Delete
-            </button>
+            </TextButton>
           )}
         </div>
-        <ul className="grid gap-1.5">
-          <li className="flex items-center gap-2 rounded-xl bg-gold-soft/50 px-2 py-1.5">
-            {banker && <Avatar mascot={banker.mascot} size="sm" ring />}
-            <span className="flex-1 truncate font-semibold">
-              {banker?.name ?? 'Banker'} <span className="text-xs text-gold-deep">BANKER</span>
-            </span>
-            <Money cents={bankerAmount(round)} signed className="w-20 text-right" />
+        <ul className="grid grid-cols-1 gap-1.5">
+          <li className="flex items-center gap-2.5 px-1 py-1">
+            {banker && <Avatar mascot={banker.mascot} mood={moodFor(bankerAmount(round))} size="sm" banker />}
+            <Who name={banker?.name ?? 'Someone'} detail="Banker" />
+            <Money cents={bankerAmount(round)} signed className="min-w-16 text-right text-xl" />
+            {gap}
           </li>
           {round.entries.map((e) => (
             <EntryRow
@@ -119,12 +117,13 @@ function RoundCard({
               entry={e}
               name={players.get(e.playerId)?.name ?? 'Someone'}
               mascot={players.get(e.playerId)?.mascot}
-              onFix={canSetResult(access, session, recorded.id, e.playerId) ? () => onFix(e.playerId) : null}
+              onFix={canSet(e.playerId) ? () => onFix(e.playerId) : null}
+              gap={gap}
             />
           ))}
         </ul>
         {canFix && missing.length > 0 && (
-          <p className="mt-2 px-2 text-sm text-ink-soft">
+          <p className="mt-1.5 px-1 text-sm text-ink-soft">
             Not in this round:{' '}
             {missing.map((p, i) => (
               <span key={p.id}>
@@ -164,31 +163,39 @@ function EntryRow({
   name,
   mascot,
   onFix,
+  gap,
 }: {
   entry: RoundEntry;
   name: string;
   mascot: string | undefined;
   onFix: (() => void) | null;
+  /** What to put where the button isn't. */
+  gap: ReactNode;
 }) {
   const how =
     entry.outcome === 'draw' ? 'Draw' : `${formatCents(entry.bet)}${entry.times > 1 ? ` × ${entry.times}` : ''}`;
   return (
-    <li className="flex items-center gap-2 px-2">
-      {mascot && <Avatar mascot={mascot} size="sm" />}
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      <span className="text-sm text-ink-soft">{how}</span>
-      <Money cents={entryAmount(entry)} signed className="w-16 text-right" />
-      {onFix && (
-        <button
-          type="button"
-          className="min-h-9 pl-1 text-sm font-semibold text-imperial underline"
-          aria-label={`Fix ${name}'s result`}
-          onClick={onFix}
-        >
+    <li className="flex items-center gap-2.5 px-1">
+      {mascot && <Avatar mascot={mascot} mood={moodFor(entryAmount(entry))} size="sm" />}
+      <Who name={name} detail={how} />
+      <Money cents={entryAmount(entry)} signed className="min-w-16 text-right text-xl" />
+      {onFix ? (
+        <TextButton className="w-7 text-sm" aria-label={`Fix ${name}'s result`} onClick={onFix}>
           Fix
-        </button>
+        </TextButton>
+      ) : (
+        gap
       )}
     </li>
+  );
+}
+
+function Who({ name, detail }: { name: string; detail: string }) {
+  return (
+    <span className="min-w-0 flex-1 leading-tight">
+      <span className="block truncate font-bold">{name}</span>
+      <span className="block text-sm text-ink-soft">{detail}</span>
+    </span>
   );
 }
 
@@ -205,27 +212,20 @@ function Flags({
   onFlag: ((flagged: boolean) => void) | null;
   onDismiss: (() => void) | null;
 }) {
-  const link = 'font-semibold text-imperial underline';
   if (names.length === 0) {
     return onFlag ? (
-      <p className="mt-2 border-t border-line pt-2 text-right text-sm">
-        <button type="button" className={link} onClick={() => onFlag(true)}>
-          Something wrong?
-        </button>
+      <p className="mt-1.5 border-t-2 border-line pt-1 text-right text-sm">
+        <TextButton onClick={() => onFlag(true)}>Something wrong?</TextButton>
       </p>
     ) : null;
   }
   return (
-    <p className="mt-2 flex items-center gap-3 rounded-xl bg-lose/10 px-3 py-2 text-sm">
-      <span className="flex-1">Flagged by {names.join(', ')}</span>
+    <p className="blob-sm mt-2 flex items-center gap-3 border-3 border-ink bg-lose px-3 py-1.5 text-sm">
+      <span className="flex-1 font-bold">Flagged by {names.join(', ')}</span>
       {onDismiss ? (
-        <button type="button" className={link} onClick={onDismiss}>
-          It's correct
-        </button>
+        <TextButton onClick={onDismiss}>It's correct</TextButton>
       ) : (
-        <button type="button" className={link} onClick={() => onFlag?.(!mine)}>
-          {mine ? 'Remove flag' : 'Flag it too'}
-        </button>
+        <TextButton onClick={() => onFlag?.(!mine)}>{mine ? 'Remove flag' : 'Flag it too'}</TextButton>
       )}
     </p>
   );

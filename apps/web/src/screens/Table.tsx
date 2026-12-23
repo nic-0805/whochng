@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   betIsFixed,
   canRunRounds,
   entryAmount,
+  formatCents,
   isMidRound,
   nextInSeat,
   sessionBalances,
@@ -11,12 +12,15 @@ import {
   type Player,
   type PlayerId,
   type RoundEntry,
+  type Session,
   type SessionAction,
 } from '@whochng/core';
 import { ResultSheet, type ResultTarget } from '../ResultSheet';
 import { BetChip, BetSheet, ResultPad, resultLabel, useJustFinished } from '../game-ui';
+import { CharacterArt, characterFor } from '../characters';
 import type { Game } from '../lib/game';
-import { Avatar, Button, Card, Money, Sheet, cx } from '../ui';
+import { moodOf } from '../lib/mood';
+import { Avatar, BigTotal, Button, Money, Sheet, Tag, TextButton, cx } from '../ui';
 
 interface Actions {
   run: (action: SessionAction) => void;
@@ -50,42 +54,31 @@ export function Table({ game, onError }: { game: Game; onError: (message: string
     openEveryone: () => setEveryoneRound(session.open.id),
   };
 
-  // On your own phone you're the card at the top. On a shared one, the banker is.
-  const top = me ?? banker;
-  const others = session.players.filter((p) => p.id !== top?.id);
-  // The banker is who everyone is playing against, so they lead the list.
-  others.sort((a, b) => Number(b.id === session.bankerId) - Number(a.id === session.bankerId));
-
+  const parts = { game, disabled: justFinished, actions };
   return (
     <>
-      <div className="grid grid-cols-1 gap-4">
-        {me && me.id !== session.bankerId ? (
-          <MyCard game={game} me={me} banker={banker} disabled={justFinished} actions={actions} />
-        ) : (
-          banker && <BankerCard game={game} banker={banker} actions={actions} />
-        )}
-        <Card className="px-2 py-1">
-          <ul className="divide-y divide-line">
-            {others.map((p) => (
-              <PlayerRow key={p.id} game={game} player={p} disabled={justFinished} actions={actions} />
-            ))}
-          </ul>
-        </Card>
-        {/* The banker's own card already has these. */}
-        {access.isHost && me && me.id !== session.bankerId && (
-          <Button variant="onRed" className="text-base" onClick={() => setHelping(true)}>
-            Help {banker?.name ?? 'the banker'}
-          </Button>
-        )}
-      </div>
+      {!me ? (
+        <SharedTable {...parts} />
+      ) : me.id === session.bankerId ? (
+        <BankerTable {...parts} banker={me} />
+      ) : (
+        <PlayerTable {...parts} me={me} onHelp={access.isHost ? () => setHelping(true) : null} />
+      )}
 
       <Sheet open={helping} onClose={() => setHelping(false)} title={`Help ${banker?.name ?? 'the banker'}`}>
-        <p className="mb-3 text-ink-soft">
-          As the host you can do what the banker does, in case their phone dies. You can also tap a name on the table to
+        <p className="mb-4">
+          As the host you can do what the banker does, in case their phone dies. You can also tap a face on the table to
           enter that person's result.
         </p>
-        <div className="pb-2">
-          <BankControls game={game} actions={actions} onDone={() => setHelping(false)} />
+        <div className="grid grid-cols-1 gap-3.5 pb-2">
+          <EveryoneButton
+            game={game}
+            onClick={() => {
+              setHelping(false);
+              actions.openEveryone();
+            }}
+          />
+          <PassBank game={game} actions={actions} onDone={() => setHelping(false)} />
         </div>
       </Sheet>
 
@@ -107,7 +100,7 @@ export function Table({ game, onError }: { game: Game; onError: (message: string
         title={isMidRound(session) ? 'Everyone else' : 'Everyone'}
       >
         <div className="grid grid-cols-1 gap-3 pb-2">
-          <p className="text-ink-soft">
+          <p>
             {waiting.map((p) => p.name).join(', ')}. For when the banker busts or gets a special hand. Anyone different
             can still be changed.
           </p>
@@ -130,52 +123,85 @@ export function Table({ game, onError }: { game: Game; onError: (message: string
   );
 }
 
-/** Your own phone, when you're playing against the banker. */
-function MyCard({
-  game,
-  me,
-  banker,
-  disabled,
-  actions,
-}: {
+interface Parts {
   game: Game;
-  me: Player;
-  banker: Player | undefined;
+  /** The round has only just ended: too early to tap a result for the next one. */
   disabled: boolean;
   actions: Actions;
-}) {
+}
+
+/** Your own phone, when you're playing against the banker. */
+function PlayerTable({ game, me, disabled, actions, onHelp }: Parts & { me: Player; onHelp: (() => void) | null }) {
   const { session } = game;
   const { open } = session;
+  const banker = session.players.find((p) => p.id === session.bankerId);
   const entry = open.entries.find((e) => e.playerId === me.id);
   const last = session.rounds.at(-1);
   const lastEntry = last?.round.entries.find((e) => e.playerId === me.id);
-  const waiting = waitingFor(session);
+  const others = session.players.filter((p) => p.id !== me.id);
+  // The banker is who everyone is playing against, so they come first.
+  others.sort((a, b) => Number(b.id === session.bankerId) - Number(a.id === session.bankerId));
 
   return (
-    <Card className="border-2 border-gold">
-      <Headline player={me} total={sessionBalances(session).get(me.id) ?? 0} label={me.name} />
+    <div className="flex flex-1 flex-col">
+      <ul className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-3 pt-1 pb-2 short:pt-0 short:pb-0">
+        {others.map((p) => (
+          <Seat key={p.id} game={game} player={p} disabled={disabled} actions={actions} />
+        ))}
+      </ul>
+
+      <Hero
+        session={session}
+        player={me}
+        left={
+          last && lastEntry && !entry && !me.sittingOut ? (
+            <p className="blob-sm w-26 bg-cream/85 px-2 py-1 text-sm leading-tight">
+              <span>Last round: {resultLabel(lastEntry).toLowerCase()}</span>
+              <TextButton
+                className="block"
+                aria-label="Change last round's result"
+                onClick={() => actions.openResult({ roundId: last.id, playerId: me.id })}
+              >
+                Change
+              </TextButton>
+            </p>
+          ) : null
+        }
+        right={
+          me.sittingOut ? null : (
+            <BetChip
+              player={me}
+              next={entry !== undefined}
+              onClick={betIsFixed(session, me.id) ? null : () => actions.openBet(me.id)}
+            />
+          )
+        }
+      />
+
       {me.sittingOut ? (
-        <Button
-          variant="gold"
-          block
-          onClick={() => actions.run({ type: 'setSittingOut', playerId: me.id, sittingOut: false })}
-        >
+        <Button block onClick={() => actions.run({ type: 'setSittingOut', playerId: me.id, sittingOut: false })}>
           I'm back in
         </Button>
       ) : entry ? (
-        <div className="rounded-2xl bg-paper p-4 text-center ring-1 ring-line">
-          <p className="font-display text-2xl font-extrabold">{resultLabel(entry)}</p>
-          <p className="text-sm text-ink-soft">Waiting for {waiting.map((p) => p.name).join(', ')}</p>
-          <button
-            type="button"
-            className="mt-2 min-h-10 px-4 text-sm font-semibold text-imperial underline"
+        <div className="inked blob bg-cream px-4 py-3 text-center">
+          <p className="font-display text-4xl leading-none">{resultLabel(entry)}</p>
+          <p className="mt-2 font-bold">
+            Waiting for{' '}
+            {waitingFor(session)
+              .map((p) => p.name)
+              .join(', ')}
+          </p>
+          <TextButton
+            className="mt-1 text-sm"
             onClick={() => actions.openResult({ roundId: open.id, playerId: me.id })}
           >
-            Change
-          </button>
+            Tapped wrongly? Change
+          </TextButton>
         </div>
       ) : open.joinedLate.includes(me.id) ? (
-        <p className="py-4 text-center text-ink-soft">This round has started. You're in from the next one.</p>
+        <p className="inked blob bg-cream px-4 py-6 text-center text-lg font-bold">
+          This round has started. You're in from the next one.
+        </p>
       ) : (
         <ResultPad
           key={open.id} // every round starts at 1x again
@@ -187,122 +213,365 @@ function MyCard({
           }
         />
       )}
-      {!me.sittingOut && (
-        <div className="mt-3 flex min-h-8 items-center justify-between gap-2 text-sm">
-          <BetChip
-            player={me}
-            next={entry !== undefined}
-            onClick={betIsFixed(session, me.id) ? null : () => actions.openBet(me.id)}
-          />
-          {last && lastEntry && !entry && (
-            <span className="text-right text-ink-soft">
-              Last round: {resultLabel(lastEntry).toLowerCase()}{' '}
-              <button
-                type="button"
-                className="min-h-8 font-semibold text-imperial underline"
-                aria-label="Change last round's result"
-                onClick={() => actions.openResult({ roundId: last.id, playerId: me.id })}
-              >
-                Change
-              </button>
-            </span>
-          )}
-        </div>
+      {onHelp && (
+        <TextButton className="mt-1 self-center" onClick={onHelp}>
+          Help {banker?.name ?? 'the banker'}
+        </TextButton>
       )}
-      {!banker && <p className="text-center text-sm text-ink-soft">Nobody has the bank.</p>}
-    </Card>
-  );
-}
-
-/** The banker has nothing to tap: their result is everyone else's, the other way round. */
-function BankerCard({ game, banker, actions }: { game: Game; banker: Player; actions: Actions }) {
-  const { session, access, room } = game;
-  const mine = banker.id === access.meId;
-  const done = session.open.entries.length;
-  const left = waitingFor(session).length;
-
-  const total = sessionBalances(session).get(banker.id) ?? 0;
-
-  return (
-    <Card className="border-2 border-gold">
-      {mine ? (
-        <Headline player={banker} total={total} label="You're the banker" />
-      ) : (
-        // A shared phone needs the room for everyone's buttons.
-        <div className="mb-3 flex items-center gap-3">
-          <Avatar mascot={banker.mascot} size="lg" ring />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-2xl font-extrabold">{banker.name}</p>
-            <p className="text-sm font-semibold text-gold-deep">Banker</p>
-          </div>
-          <Money cents={total} signed className="text-3xl" />
-        </div>
-      )}
-      <p className={cx('mb-3 text-ink-soft', mine && 'text-center')}>
-        {done > 0
-          ? `${done} of ${done + left} in`
-          : room
-            ? 'Everyone taps their own result, and yours adds up by itself. Tap a name to do it for them.'
-            : "Tap each player's result. The banker's adds up by itself."}
-      </p>
-      <BankControls game={game} actions={actions} />
-    </Card>
-  );
-}
-
-function Headline({ player, total, label }: { player: Player; total: number; label: string }) {
-  return (
-    <div role="group" aria-label="Your total" className="mb-3 grid justify-items-center gap-1 pt-1 text-center">
-      <Avatar mascot={player.mascot} size="xl" ring={false} />
-      <p className="mt-1 max-w-full truncate font-semibold text-ink-soft">{label}</p>
-      <Money cents={total} signed className="text-6xl leading-none font-extrabold" />
     </div>
   );
 }
 
-/** Finish the round for everyone at once, or move the bank. */
-function BankControls({ game, actions, onDone }: { game: Game; actions: Actions; onDone?: () => void }) {
+/** The banker has nothing to tap: their result is everyone else's, the other way round. */
+function BankerTable({ game, banker, disabled, actions }: Parts & { banker: Player }) {
+  const { session } = game;
+  const others = session.players.filter((p) => p.id !== banker.id);
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <BankerHead session={session} banker={banker} mine />
+      <EveryoneButton game={game} onClick={actions.openEveryone} />
+      <ul className="grid grid-cols-3 gap-2.5">
+        {others.map((p) => (
+          <Tile key={p.id} game={game} player={p} disabled={disabled} actions={actions} />
+        ))}
+      </ul>
+      <PassBank game={game} actions={actions} />
+    </div>
+  );
+}
+
+/** One phone for the whole table: every player has their own pair of buttons. */
+function SharedTable({ game, disabled, actions }: Parts) {
+  const { session } = game;
+  const banker = session.players.find((p) => p.id === session.bankerId);
+  return (
+    <div className="flex flex-col gap-3">
+      {banker && <BankerHead session={session} banker={banker} />}
+      <EveryoneButton game={game} onClick={actions.openEveryone} />
+      <ul className="mt-1 grid grid-cols-1 gap-3">
+        {session.players
+          .filter((p) => p.id !== session.bankerId)
+          .map((p) => (
+            <SharedRow key={p.id} game={game} player={p} disabled={disabled} actions={actions} />
+          ))}
+      </ul>
+      <PassBank game={game} actions={actions} />
+    </div>
+  );
+}
+
+/** "2 of 3 in", or null between rounds. */
+function progress(session: Session): string | null {
+  const done = session.open.entries.length;
+  return done > 0 ? `${done} of ${done + waitingFor(session).length} in` : null;
+}
+
+/** The banker next to their total, so there's room for everyone else underneath. */
+function BankerHead({ session, banker, mine = false }: { session: Session; banker: Player; mine?: boolean }) {
+  return (
+    <div className="flex items-end gap-4">
+      <CharacterArt
+        mascot={banker.mascot}
+        pose={moodOf(session, banker.id)}
+        className="h-[clamp(8rem,22dvh,12rem)] shrink-0"
+      />
+      <div className="@container min-w-0 flex-1 pb-2">
+        <div role="group" aria-label={mine ? 'Your total' : `${banker.name}'s total`} className="rotate-[-2deg]">
+          <BigTotal cents={sessionBalances(session).get(banker.id) ?? 0} max={4.75} />
+        </div>
+        <p className="mt-2 truncate font-display text-[min(1.5rem,12cqw)] leading-tight">
+          {mine ? "You're the banker" : banker.name}
+        </p>
+        <p className="leading-tight font-bold">
+          {progress(session) ?? (mine ? 'Yours adds up by itself.' : 'Banker. Adds up by itself.')}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** You, as large as life, and the number that matters. */
+function Hero({
+  session,
+  player,
+  left,
+  right,
+}: {
+  session: Session;
+  player: Player;
+  left: ReactNode;
+  right: ReactNode;
+}) {
+  const mood = moodOf(session, player.id);
+  // The long arm comes up behind the number and waves over it.
+  const pose = mood === 'normal' && characterFor(player.mascot).id === 'cat' ? 'long' : mood;
+  return (
+    <div className="@container flex flex-1 flex-col items-center justify-center">
+      <div role="group" aria-label="Your total" className="relative z-1 -mb-1 rotate-[-2deg] short:-mb-2">
+        <BigTotal cents={sessionBalances(session).get(player.id) ?? 0} max={6} />
+      </div>
+      {/* As big as the space that's left, so the buttons below never need scrolling. */}
+      <div className="relative max-h-76 min-h-22 w-full flex-1 short:min-h-18">
+        <CharacterArt
+          mascot={player.mascot}
+          pose={pose}
+          className={cx('absolute inset-0 size-full', !left && 'max-[359px]:w-2/3')}
+        />
+        <div className="absolute bottom-3 left-0">{left}</div>
+        <div className="absolute right-0 bottom-3 rotate-3">{right}</div>
+      </div>
+    </div>
+  );
+}
+
+/** What someone's place at the table needs to show, whichever shape it has. */
+function usePlace({ game, player, actions }: Omit<Parts, 'disabled'> & { player: Player }) {
+  const { session, access, room } = game;
+  const isBanker = player.id === session.bankerId;
+  const canRun = canRunRounds(access);
+  return {
+    isBanker,
+    entry: session.open.entries.find((e) => e.playerId === player.id),
+    mood: moodOf(session, player.id),
+    total: sessionBalances(session).get(player.id) ?? 0,
+    offline: room !== null && !room.online.includes(player.id),
+    /** Enter their result for them. */
+    enter:
+      canRun && !isBanker && !player.sittingOut
+        ? () => actions.openResult({ roundId: session.open.id, playerId: player.id })
+        : null,
+    /** Deal them back in. */
+    returnToTable:
+      canRun && player.sittingOut
+        ? () => actions.run({ type: 'setSittingOut', playerId: player.id, sittingOut: false })
+        : null,
+  };
+}
+
+/** Their bet, or how it went, or why they aren't playing. */
+function Status({ player, place }: { player: Player; place: ReturnType<typeof usePlace> }) {
+  const { entry, isBanker, offline, returnToTable } = place;
+  return (
+    <>
+      {isBanker ? (
+        <Tag className="bg-ink text-cream">Banker</Tag>
+      ) : player.sittingOut ? (
+        <span className="text-sm leading-tight font-bold">Sitting out</span>
+      ) : entry ? (
+        <ResultTag entry={entry} />
+      ) : (
+        <span className="text-sm font-bold whitespace-nowrap">Bet {formatCents(player.bet)}</span>
+      )}
+      {returnToTable && (
+        <TextButton className="min-h-6 text-sm leading-none" onClick={returnToTable}>
+          Back in
+        </TextButton>
+      )}
+      {offline && <span className="text-xs">Disconnected</span>}
+    </>
+  );
+}
+
+/** Someone else, in the row along the top of a player's phone. */
+function Seat({ disabled, ...rest }: Parts & { player: Player }) {
+  const { game, player } = rest;
+  const place = usePlace(rest);
+  const inside = (
+    <>
+      <span className={cx((player.sittingOut || place.offline) && 'opacity-50')}>
+        <Avatar mascot={player.mascot} mood={place.mood} banker={place.isBanker} />
+      </span>
+      <span className="mt-1.5 max-w-20 truncate text-sm leading-tight font-bold">{player.name}</span>
+      <Money cents={place.total} signed plain className="text-lg leading-tight" />
+      <Status player={player} place={place} />
+    </>
+  );
+  const look = 'flex w-full flex-col items-center px-0.5 pt-1 text-center';
+  return (
+    <li className="min-w-18 shrink-0 first:ml-auto last:mr-auto">
+      <Tappable
+        look={look}
+        label={`Enter ${player.name}'s result`}
+        disabled={disabled && !place.entry}
+        onTap={place.enter}
+      >
+        {inside}
+      </Tappable>
+    </li>
+  );
+}
+
+/** Someone else on the banker's phone, big enough to tap for them. */
+function Tile({ disabled, ...rest }: Parts & { player: Player }) {
+  const { player } = rest;
+  const place = usePlace(rest);
+  return (
+    <li
+      className="inked blob @container min-w-0 overflow-hidden"
+      style={{ backgroundColor: characterFor(player.mascot).color }}
+    >
+      <Tappable
+        look="flex size-full flex-col items-center px-1 pt-2 pb-2 text-center"
+        label={`Enter ${player.name}'s result`}
+        disabled={disabled && !place.entry}
+        onTap={place.enter}
+      >
+        <CharacterArt
+          mascot={player.mascot}
+          pose={place.mood}
+          className={cx('h-18', (player.sittingOut || place.offline) && 'opacity-40')}
+        />
+        <span className="mt-1 w-full truncate text-sm leading-tight font-bold">{player.name}</span>
+        <Money
+          cents={place.total}
+          signed
+          plain
+          // Totals with cents need smaller letters to fit.
+          className={cx('leading-tight', Math.abs(place.total) < 100_00 ? 'text-2xl' : 'text-[min(1.5rem,18cqw)]')}
+        />
+        <Status player={player} place={place} />
+      </Tappable>
+    </li>
+  );
+}
+
+function Tappable({
+  look,
+  label,
+  disabled,
+  onTap,
+  children,
+}: {
+  look: string;
+  label: string;
+  disabled: boolean;
+  onTap: (() => void) | null;
+  children: ReactNode;
+}) {
+  if (!onTap) return <div className={look}>{children}</div>;
+  return (
+    <button type="button" disabled={disabled} className={look} aria-label={label} onClick={onTap}>
+      {children}
+    </button>
+  );
+}
+
+function SharedRow({ disabled, ...rest }: Parts & { player: Player }) {
+  const { game, player, actions } = rest;
+  const { session } = game;
+  const place = usePlace(rest);
+  const { entry } = place;
+  const roundId = session.open.id;
+  const pick = (outcome: Outcome) =>
+    actions.run({ type: 'setResults', roundId, results: [{ playerId: player.id, outcome, times: 1 }] });
+  const look = 'inked blob-sm chunky min-h-12 font-display text-2xl leading-none disabled:opacity-45';
+
+  return (
+    <li className="inked blob p-3" style={{ backgroundColor: characterFor(player.mascot).color }}>
+      <div className="flex items-center gap-3">
+        <CharacterArt
+          mascot={player.mascot}
+          pose={place.mood}
+          className={cx('h-17 shrink-0', player.sittingOut && 'opacity-40')}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-xl leading-tight">{player.name}</p>
+          <Money cents={place.total} signed plain className="text-3xl leading-tight" />
+        </div>
+        {player.sittingOut ? (
+          <div className="grid justify-items-end">
+            <Status player={player} place={place} />
+          </div>
+        ) : (
+          <BetChip player={player} next={entry !== undefined} onClick={() => actions.openBet(player.id)} />
+        )}
+      </div>
+      {entry ? (
+        <button
+          type="button"
+          className="mt-2.5 inked blob-sm w-full bg-cream py-1.5 font-display text-xl leading-tight"
+          onClick={place.enter ?? undefined}
+          aria-label={`${player.name}: ${resultLabel(entry)}. Change`}
+        >
+          {resultLabel(entry)}
+        </button>
+      ) : (
+        !player.sittingOut && (
+          <div className="mt-2.5 mb-1 grid grid-cols-[1fr_1fr_auto] gap-2.5">
+            <button
+              type="button"
+              disabled={disabled}
+              className={cx(look, 'bg-lose')}
+              aria-label={`${player.name} lost`}
+              onClick={() => pick('lost')}
+            >
+              Lost
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              className={cx(look, 'bg-win')}
+              aria-label={`${player.name} won`}
+              onClick={() => pick('won')}
+            >
+              Won
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              className={cx(look, 'bg-cream px-3 text-lg')}
+              aria-label={`More results for ${player.name}`}
+              onClick={place.enter ?? undefined}
+            >
+              More
+            </button>
+          </div>
+        )
+      )}
+    </li>
+  );
+}
+
+function ResultTag({ entry }: { entry: RoundEntry }) {
+  const amount = entryAmount(entry);
+  return (
+    <Tag className={cx('whitespace-nowrap', amount > 0 && 'bg-win', amount < 0 && 'bg-lose')}>{resultLabel(entry)}</Tag>
+  );
+}
+
+/** Finish the round for everyone at once. */
+function EveryoneButton({ game, onClick }: { game: Game; onClick: () => void }) {
+  return (
+    <Button block disabled={waitingFor(game.session).length === 0} onClick={onClick}>
+      {isMidRound(game.session) ? 'Same result for everyone else' : 'Same result for everyone'}
+    </Button>
+  );
+}
+
+/** Move the bank, between rounds. */
+function PassBank({ game, actions, onDone }: { game: Game; actions: Actions; onDone?: () => void }) {
   const { session } = game;
   const [choosing, setChoosing] = useState(false);
   const nextId = session.bankerId ? nextInSeat(session.players, session.bankerId) : undefined;
   const next = session.players.find((p) => p.id === nextId);
-  const midRound = isMidRound(session);
 
+  if (isMidRound(session)) return null;
   return (
-    <div className="grid grid-cols-1 gap-2">
+    <div className="grid grid-cols-1 gap-3.5">
       <Button
         variant="secondary"
-        className="text-base"
-        disabled={waitingFor(session).length === 0}
+        className="min-w-0"
+        disabled={!next}
         onClick={() => {
           onDone?.();
-          actions.openEveryone();
+          actions.run({ type: 'passBank' });
         }}
       >
-        {midRound ? 'Same result for everyone else' : 'Same result for everyone'}
+        <span className="truncate">Pass the bank to {next?.name ?? '…'}</span>
       </Button>
-      {!midRound && (
-        <>
-          <Button
-            variant="secondary"
-            className="min-w-0 text-base"
-            disabled={!next}
-            onClick={() => {
-              onDone?.();
-              actions.run({ type: 'passBank' });
-            }}
-          >
-            <span className="truncate">Pass the bank to {next?.name ?? '…'}</span>
-          </Button>
-          <button
-            type="button"
-            className="min-h-10 text-sm font-semibold text-ink-soft underline"
-            onClick={() => setChoosing(true)}
-          >
-            Choose another banker
-          </button>
-        </>
-      )}
+      <TextButton className="-mt-1 text-sm" onClick={() => setChoosing(true)}>
+        Choose another banker
+      </TextButton>
       <Sheet open={choosing} onClose={() => setChoosing(false)} title="Who's the banker?">
         <ul className="grid grid-cols-1 gap-2 pb-2">
           {session.players.map((p) => (
@@ -314,203 +583,17 @@ function BankControls({ game, actions, onDone }: { game: Game; actions: Actions;
                   setChoosing(false);
                   onDone?.();
                 }}
-                className={cx(
-                  'flex w-full items-center gap-3 rounded-2xl p-2 text-left ring-1',
-                  p.id === session.bankerId ? 'bg-gold-soft ring-gold' : 'bg-paper ring-line',
-                )}
+                className="inked blob flex w-full items-center gap-3 px-3 py-1.5 text-left"
+                style={{ backgroundColor: characterFor(p.mascot).color }}
               >
-                <Avatar mascot={p.mascot} size="sm" />
-                <span className="flex-1 font-display text-lg font-bold">{p.name}</span>
-                {p.id === session.bankerId && <span className="pr-2 text-sm font-bold text-gold-deep">Banker</span>}
+                <CharacterArt mascot={p.mascot} className="h-14" />
+                <span className="min-w-0 flex-1 truncate font-display text-xl">{p.name}</span>
+                {p.id === session.bankerId && <Tag className="bg-ink text-cream">Banker</Tag>}
               </button>
             </li>
           ))}
         </ul>
       </Sheet>
-    </div>
-  );
-}
-
-function PlayerRow({
-  game,
-  player,
-  disabled,
-  actions,
-}: {
-  game: Game;
-  player: Player;
-  disabled: boolean;
-  actions: Actions;
-}) {
-  const { session, access, room } = game;
-  const { open } = session;
-  const isBanker = player.id === session.bankerId;
-  const entry = open.entries.find((e) => e.playerId === player.id);
-  const total = sessionBalances(session).get(player.id) ?? 0;
-  const offline = room !== null && !room.online.includes(player.id);
-  const canTap = canRunRounds(access) && !isBanker;
-  const waiting = isMidRound(session) && !entry && !isBanker && !open.joinedLate.includes(player.id);
-  const note = [isBanker && 'Banker', offline && 'Disconnected'].filter(Boolean).join(' · ');
-  const openResult = () => actions.openResult({ roundId: open.id, playerId: player.id });
-
-  const name = (
-    <>
-      <p className="truncate font-display text-lg leading-tight font-bold">{player.name}</p>
-      {note && <p className="text-sm font-semibold text-gold-deep">{note}</p>}
-    </>
-  );
-
-  if (player.sittingOut) {
-    return (
-      <li className="flex items-center gap-3 px-2 py-3">
-        <span className="opacity-50">
-          <Avatar mascot={player.mascot} />
-        </span>
-        <div className="min-w-0 flex-1">
-          {name}
-          <p className="text-sm text-ink-soft">
-            Sitting out
-            {canTap && (
-              <>
-                .{' '}
-                <button
-                  type="button"
-                  className="min-h-8 font-semibold text-imperial underline"
-                  onClick={() => actions.run({ type: 'setSittingOut', playerId: player.id, sittingOut: false })}
-                >
-                  Back in
-                </button>
-              </>
-            )}
-          </p>
-        </div>
-        <Money cents={total} signed className="text-xl" />
-      </li>
-    );
-  }
-
-  // One phone for everyone: the common results are right there on every row.
-  if (access.meId === null) {
-    return (
-      <li className="grid gap-2 px-2 py-3">
-        <div className="flex items-center gap-3">
-          <Avatar mascot={player.mascot} />
-          <div className="min-w-0 flex-1">
-            {name}
-            <div className="mt-1">
-              <BetChip player={player} next={entry !== undefined} onClick={() => actions.openBet(player.id)} />
-            </div>
-          </div>
-          <div className="grid justify-items-end gap-1">
-            <Money cents={total} signed className="text-xl" />
-            {entry && (
-              <button type="button" onClick={openResult} aria-label={`${player.name}: ${resultLabel(entry)}. Change`}>
-                <ResultTag entry={entry} />
-              </button>
-            )}
-          </div>
-        </div>
-        {!entry && <QuickResult player={player} disabled={disabled} actions={actions} roundId={open.id} />}
-      </li>
-    );
-  }
-
-  const row = (
-    <>
-      <Avatar mascot={player.mascot} ring={isBanker} />
-      <div className="min-w-0 flex-1">
-        {name}
-        {!isBanker && (
-          <p className="text-sm text-ink-soft">
-            Bet <Money cents={entry?.bet ?? player.bet} />
-          </p>
-        )}
-      </div>
-      <div className="grid justify-items-end gap-1">
-        <Money cents={total} signed className="text-xl" />
-        {entry && <ResultTag entry={entry} />}
-        {waiting && <span className="text-sm text-ink-soft">Not in yet</span>}
-      </div>
-    </>
-  );
-  const look = 'flex w-full items-center gap-3 px-2 py-3 text-left';
-  return (
-    <li>
-      {canTap ? (
-        <button
-          type="button"
-          disabled={disabled && !entry}
-          className={cx(look, 'rounded-2xl hover:bg-black/5')}
-          aria-label={`Enter ${player.name}'s result`}
-          onClick={openResult}
-        >
-          {row}
-        </button>
-      ) : (
-        <div className={look}>{row}</div>
-      )}
-    </li>
-  );
-}
-
-function ResultTag({ entry }: { entry: RoundEntry }) {
-  const amount = entryAmount(entry);
-  return (
-    <span
-      className={cx(
-        'inline-flex min-h-7 items-center rounded-full bg-paper px-3 text-sm font-bold ring-1 ring-line',
-        amount > 0 ? 'text-win' : 'text-ink-soft',
-      )}
-    >
-      {resultLabel(entry)}
-    </span>
-  );
-}
-
-/** One phone for the whole table: the two common results are one tap away for everybody. */
-function QuickResult({
-  player,
-  roundId,
-  disabled,
-  actions,
-}: {
-  player: Player;
-  roundId: string;
-  disabled: boolean;
-  actions: Actions;
-}) {
-  const pick = (outcome: Outcome) =>
-    actions.run({ type: 'setResults', roundId, results: [{ playerId: player.id, outcome, times: 1 }] });
-  const look = 'min-h-11 rounded-2xl font-display text-base font-bold active:scale-[0.97] disabled:opacity-40';
-  return (
-    <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
-      <button
-        type="button"
-        disabled={disabled}
-        className={cx(look, 'bg-ink text-cream')}
-        aria-label={`${player.name} lost`}
-        onClick={() => pick('lost')}
-      >
-        Lost
-      </button>
-      <button
-        type="button"
-        disabled={disabled}
-        className={cx(look, 'bg-win text-white')}
-        aria-label={`${player.name} won`}
-        onClick={() => pick('won')}
-      >
-        Won
-      </button>
-      <button
-        type="button"
-        disabled={disabled}
-        className={cx(look, 'bg-paper px-4 ring-1 ring-line')}
-        aria-label={`More results for ${player.name}`}
-        onClick={() => actions.openResult({ roundId, playerId: player.id })}
-      >
-        More
-      </button>
     </div>
   );
 }
