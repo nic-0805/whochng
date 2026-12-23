@@ -36,13 +36,26 @@ to the results picture, and means every face is ready the moment the app opens.
   the points of every line a little, the same way each time. An SVG filter would do that too, but Safari
   blurs filters, and they're slow to animate.
 
+## How they move
+
+Two kinds of movement, both plain CSS in [`motion.css`](../apps/web/src/characters/motion.css):
+
+- **Habits** belong to a part of the drawing. `move('waving', 206, 178, arm)` makes the cat's arm wave
+  around its shoulder. Only the big characters do this, not the small heads around the table.
+- **Reactions** belong to the whole character: a jump for a win, a splat for a loss, a shrug for a draw.
+  They play once for each new result, on every phone. Opening the table again doesn't repeat them.
+
+Everything only moves, turns, scales or fades, and habits run in a few coarse steps, like a flip book.
+Five big characters at once still run at 60 frames a second on a processor slowed down six times. For
+people who asked their phone for less motion, nothing moves at all.
+
 ## Adding one
 
-1. Add a function to `ART` in `art.ts`, with all three moods.
+1. Add a function to `ART` in `art.ts`, with all three moods and at least one `move(…)` in each.
 2. Add its name, line, colour and where its face is to `CHARACTERS` in
    [`index.tsx`](../apps/web/src/characters/index.tsx).
-3. Run `pnpm test`: it checks that every character has different drawings for each mood and a colour of
-   their own.
+3. Run `pnpm test`: it checks that every character has different drawings for each mood, something that
+   moves, and a colour of their own.
 
 Never rename an `id`: rooms and saved games remember people by it. Somebody whose character no longer
 exists gets a stand-in, always the same one.

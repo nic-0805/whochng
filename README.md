@@ -4,11 +4,15 @@
 taps Won or Lost after each hand, and at the end of the night WhoChng tells you exactly who
 pays whom, with a PayNow QR for each payment.
 
+**Try it: [whochng.nicholasyap0805.workers.dev](https://whochng.nicholasyap0805.workers.dev/)**, best on a phone.
+
+![Two phones side by side: a player taps Won and their cat jumps, while the banker's uncle goes splat](docs/images/round.gif)
+
 ![Four screens: home, a player's table, the banker's table, and who pays whom](docs/images/screens.png)
 
 > Work in progress, for Chinese New Year 2027.
 > **Playable from start to finish:** rooms, live results and PayNow QRs all work, and so does
-> one-phone mode. Movement, awards and sounds are next.
+> one-phone mode. Awards and sounds are next.
 
 ## Why
 
@@ -37,7 +41,7 @@ to zero**. There is nothing left to drift.
   exact amount. Phone numbers are only sent to the people who owe you.
 - **Results for the group chat.** One image with the totals and who pays whom.
 - **Twelve characters who react to every round,** from Long Arm Cat to Uncle One Fingernail. All of them
-  are [drawn in code](docs/CHARACTERS.md), so there isn't a single image to download.
+  are [drawn and animated in code](docs/CHARACTERS.md), so there isn't a single image to download.
 - **End-of-night awards** (next), like *Cai Shen of the Night*, *Bust Lightyear* and *Ownself Bank
   Ownself Lose*.
 

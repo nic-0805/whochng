@@ -224,8 +224,10 @@ fixed. It would tease the wrong person.
 - Mobile-first, one-hand use, big tap targets. A player never has to scroll the table, even on an
   iPhone SE. Works on desktop as a centred column.
 - Fonts: Bagel Fat One for names and numbers, Balsamiq Sans for everything else.
-- Still to come: small movements, speech bubbles, the awards screen, sounds, and haptics where the phone
-  supports it. All of it light enough for an old phone, and off for people who ask for less motion.
+- **Everyone moves.** Big characters have habits (waving, dripping, chewing), and everyone jumps for a win
+  or goes splat for a loss, once per result. Light enough for an old phone, and off for people who ask
+  theirs for less motion. See [CHARACTERS.md](./CHARACTERS.md#how-they-move).
+- Still to come: speech bubbles, the awards screen, sounds, and haptics where the phone supports it.
 - Footer note: *"WhoChng is a scorekeeper for friendly games. It does not handle money."*
 
 See [CHARACTERS.md](./CHARACTERS.md) for the characters and how they're drawn.
@@ -288,7 +290,7 @@ whochng/
 | M3 ✅ | Settlement | Fewest transfers, PayNow QR, share image |
 | M3.5 ✅ | One-tap results | Won / Lost per player replaces entering hands |
 | M3.8 ✅ | New look | Twelve characters, every screen redrawn |
-| M4 | Fun layer | Movement, speech bubbles, awards screen, sounds |
+| M4 | Fun layer | Movement ✅, speech bubbles, awards screen, sounds |
 | M5 | Ship | PWA, e2e tests, CI, README with GIFs, live URL |
 
 Building M1 before M2 means the UX can be tested with friends early, and it remains the offline fallback.
