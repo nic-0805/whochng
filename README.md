@@ -10,9 +10,11 @@ pays whom, with a PayNow QR for each payment.
 
 ![Four screens: home, a player's table, the banker's table, and who pays whom](docs/images/screens.png)
 
+![The awards: the lights go off, a spotlight finds the winner, and a list to share at the end](docs/images/awards.png)
+
 > Work in progress, for Chinese New Year 2027.
-> **Playable from start to finish:** rooms, live results and PayNow QRs all work, and so does
-> one-phone mode. Awards and sounds are next.
+> **Playable from start to finish:** rooms, live results, PayNow QRs and the end-of-night awards all
+> work, and so does one-phone mode. Speech bubbles and sounds are next.
 
 ## Why
 
@@ -42,8 +44,9 @@ to zero**. There is nothing left to drift.
 - **Results for the group chat.** One image with the totals and who pays whom.
 - **Twelve characters who react to every round,** from Long Arm Cat to Uncle One Fingernail. All of them
   are [drawn and animated in code](docs/CHARACTERS.md), so there isn't a single image to download.
-- **End-of-night awards** (next), like *Cai Shen of the Night*, *Bust Lightyear* and *Ownself Bank
-  Ownself Lose*.
+- **End-of-night awards,** like *Cai Shen of the Night*, *Bust Lightyear* and *Ownself Bank Ownself Lose*.
+  Up to six out of eighteen, given out one at a time, each with [its own trophy](docs/CHARACTERS.md#trophies)
+  and a picture for the group chat.
 
 ## How it's built
 

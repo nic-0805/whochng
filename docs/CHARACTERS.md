@@ -49,7 +49,16 @@ Everything only moves, turns, scales or fades, and habits run in a few coarse st
 Five big characters at once still run at 60 frames a second on a processor slowed down six times. For
 people who asked their phone for less motion, nothing moves at all.
 
-## Adding one
+## Trophies
+
+Each of the eighteen end-of-night awards has a trophy, drawn the same way in
+[`trophies.tsx`](../apps/web/src/characters/trophies.tsx) on a canvas of 160 × 160. It also says how the
+winner takes it: happy, sad, or neither. TypeScript complains if an award doesn't have one. Who gets
+which award is in [DESIGN.md](./DESIGN.md#7-end-of-night-awards).
+
+![The eighteen trophies](images/trophies.png)
+
+## Adding a character
 
 1. Add a function to `ART` in `art.ts`, with all three moods and at least one `move(…)` in each.
 2. Add its name, line, colour and where its face is to `CHARACTERS` in

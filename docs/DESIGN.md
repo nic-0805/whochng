@@ -209,6 +209,13 @@ has a result, like the totals.
 **Ties:** whoever has the fewest awards so far, then whoever has less money, then seating order. The line
 says who they tied with. If more than half the table ties, nobody stood out and the award is skipped.
 
+**The show:** a banner on the Settle up page opens it. One award at a time: the lights go off, the title
+and trophy appear, then a spotlight finds the winner, who jumps or goes splat. They run in the opposite
+order, so the biggest winner comes last. After that comes a list of everything, and a picture to share.
+- Everyone watches on their own phone, at their own speed. Nothing is sent to the room for it.
+- The show sticks to the results from when it started. The list and the picture follow any later fixes.
+- The Next button only appears together with the winner, so a double tap can't skip anybody.
+
 **Left out:** Paiseh Award (most rounds flagged or edited). A round only remembers *that* it was edited,
 not whose result was wrong, and a flag names the person who spotted the problem and is wiped once it's
 fixed. It would tease the wrong person.
@@ -227,7 +234,7 @@ fixed. It would tease the wrong person.
 - **Everyone moves.** Big characters have habits (waving, dripping, chewing), and everyone jumps for a win
   or goes splat for a loss, once per result. Light enough for an old phone, and off for people who ask
   theirs for less motion. See [CHARACTERS.md](./CHARACTERS.md#how-they-move).
-- Still to come: speech bubbles, the awards screen, sounds, and haptics where the phone supports it.
+- Still to come: speech bubbles, sounds, and haptics where the phone supports it.
 - Footer note: *"WhoChng is a scorekeeper for friendly games. It does not handle money."*
 
 See [CHARACTERS.md](./CHARACTERS.md) for the characters and how they're drawn.
@@ -290,7 +297,7 @@ whochng/
 | M3 ✅ | Settlement | Fewest transfers, PayNow QR, share image |
 | M3.5 ✅ | One-tap results | Won / Lost per player replaces entering hands |
 | M3.8 ✅ | New look | Twelve characters, every screen redrawn |
-| M4 | Fun layer | Movement ✅, speech bubbles, awards screen, sounds |
+| M4 | Fun layer | Movement ✅, awards screen ✅, speech bubbles, sounds |
 | M5 | Ship | PWA, e2e tests, CI, README with GIFs, live URL |
 
 Building M1 before M2 means the UX can be tested with friends early, and it remains the offline fallback.
