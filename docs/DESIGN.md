@@ -34,10 +34,12 @@ WhoChng never touches money. It only tells you who owes whom.
 - Pass the bank between rounds.
 - Settlement with fewest transfers + optional PayNow QR per transfer.
 - End-of-night awards + shareable summary image for the WhatsApp group.
-- Characters with win/lose reactions, sounds, "HUAT AH!" moments.
+- Characters with win/lose reactions, something to say, "HUAT AH!" moments.
 - Single-device mode (pass the phone) as an offline fallback.
+- On the home screen like an app.
 
 ### Later
+- Sounds, and haptics where the phone supports it.
 - Auto-rotate the bank every N rounds.
 - Bank limit (banker caps total exposure per round).
 - More game modes on the same ledger: mahjong tally, niu niu, generic "+/−" mode.
@@ -242,7 +244,6 @@ fixed. It would tease the wrong person.
   always for the big moments: a 7x, every fourth loss in a row, getting the bank, or keeping the whole
   table waiting. It's gone after three seconds, needs no tap, and never covers your total or a button.
   Nobody jokes about money on the Settle up page. See [CHARACTERS.md](./CHARACTERS.md#what-they-say).
-- Still to come: sounds, and haptics where the phone supports it.
 - Footer note: *"WhoChng is a scorekeeper for friendly games. It does not handle money."*
 
 See [CHARACTERS.md](./CHARACTERS.md) for the characters and how they're drawn.
@@ -283,6 +284,15 @@ client simple and make reconnecting trivial.
   to a tap is lost, tapping again can't count it twice. A late tap changes the round it was meant for.
 - Idle rooms hibernate: Cloudflare keeps the sockets open while the room itself uses no compute.
 
+**Without internet:** a small service worker ([`sw.js`](../apps/web/src/sw.js)) keeps a copy of the app on the
+phone, so a one-phone game opens and goes on. The page itself always comes from the network when there is
+one, so a new version shows up on the next visit and nobody gets stuck on an old one. If the network
+doesn't answer within four seconds, the copy opens.
+
+**Publishing:** a push to `main` runs every test on GitHub. Only if all of them pass does GitHub move the
+`live` branch to that commit, and Cloudflare publishes `live`. The site's address is in
+[`vite.config.ts`](../apps/web/vite.config.ts), because chat apps want a full address for the preview picture.
+
 ```
 whochng/
 ├── apps/
@@ -305,7 +315,7 @@ whochng/
 | M3 ✅ | Settlement | Fewest transfers, PayNow QR, share image |
 | M3.5 ✅ | One-tap results | Won / Lost per player replaces entering hands |
 | M3.8 ✅ | New look | Twelve characters, every screen redrawn |
-| M4 | Fun layer | Movement ✅, awards screen ✅, speech bubbles ✅, sounds |
-| M5 | Ship | PWA, e2e tests, CI, README with GIFs, live URL |
+| M4 ✅ | Fun layer | Movement ✅, awards screen ✅, speech bubbles ✅ |
+| M5 ✅ | Ship | Home screen app, link preview, e2e tests, CI, README with GIFs, live URL |
 
 Building M1 before M2 means the UX can be tested with friends early, and it remains the offline fallback.

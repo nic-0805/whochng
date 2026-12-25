@@ -40,3 +40,18 @@ jobs:
           name: playwright-report
           path: e2e/playwright-report/
           retention-days: 7
+
+  # Cloudflare publishes the `live` branch, so a commit only reaches the site after passing everything above.
+  live:
+    if: github.ref == 'refs/heads/main'
+    needs: [test, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: live
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Never backwards: an older commit whose tests took longer is already in there.
+      - run: git merge-base --is-ancestor HEAD origin/live || git push origin HEAD:refs/heads/live

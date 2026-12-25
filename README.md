@@ -1,20 +1,18 @@
 # WhoChng?
 
+[![CI](https://github.com/nic-0805/whochng/actions/workflows/ci.yml/badge.svg)](https://github.com/nic-0805/whochng/actions/workflows/ci.yml)
+
 **A realtime scoreboard for friendly home games.** Everyone joins a room with a code,
 taps Won or Lost after each hand, and at the end of the night WhoChng tells you exactly who
 pays whom, with a PayNow QR for each payment.
 
 **Try it: [whochng.nicholasyap0805.workers.dev](https://whochng.nicholasyap0805.workers.dev/)**, best on a phone.
 
-![Two phones side by side: a player taps Won and their cat jumps, while the banker's uncle goes splat](docs/images/round.gif)
+![Two phones side by side: a player taps Won and their cat jumps, while the banker's uncle goes splat and complains](docs/images/round.gif)
 
 ![Four screens: home, a player's table, the banker's table, and who pays whom](docs/images/screens.png)
 
 ![The awards: the lights go off, a spotlight finds the winner, and a list to share at the end](docs/images/awards.png)
-
-> Work in progress, for Chinese New Year 2027.
-> **Playable from start to finish:** rooms, live results, PayNow QRs and the end-of-night awards all
-> work, and so does one-phone mode. Sounds are next.
 
 ## Why
 
@@ -27,11 +25,13 @@ as a **transfer between two people** (player ↔ banker) in one shared ledger. E
 adds to one balance and subtracts the same amount from another, so the balances **always sum
 to zero**. There is nothing left to drift.
 
-## Features (planned for v1)
+## Features
 
 - **Rooms by code.** Join with a 4-letter code, link or QR. No sign-up.
 - **Survives bad signal.** Lock your phone, refresh or lose the Wi-Fi, and you come back to the
   same seat. A result tapped twice by accident still counts once.
+- **Leave any time.** Nobody gets stuck waiting for you: you sit out, your total stays, and the bank
+  moves on if you had it.
 - **One tap per hand.** Each player taps their own Won or Lost. The banker taps nothing: their
   total is everyone else's, the other way round. The round ends by itself when the last person is in.
 - **Made for Singapore-style blackjack.** Ban Luck, Ban Ban, 777 and Five Card pay 2x, 3x or 7x,
@@ -42,11 +42,14 @@ to zero**. There is nothing left to drift.
 - **Fewest payments.** Settles up with at most *n − 1* payments, each with a PayNow QR for the
   exact amount. Phone numbers are only sent to the people who owe you.
 - **Results for the group chat.** One image with the totals and who pays whom.
-- **Twelve characters who react to every round,** from Long Arm Cat to Uncle One Fingernail. All of them
-  are [drawn and animated in code](docs/CHARACTERS.md), so there isn't a single image to download.
+- **Twelve characters who react to every round,** from Long Arm Cat to Uncle One Fingernail, and now and
+  then have [something to say](docs/CHARACTERS.md#what-they-say) about it. All of them are
+  [drawn and animated in code](docs/CHARACTERS.md), so the game has no image files to load.
 - **End-of-night awards,** like *Cai Shen of the Night*, *Bust Lightyear* and *Ownself Bank Ownself Lose*.
   Up to six out of eighteen, given out one at a time, each with [its own trophy](docs/CHARACTERS.md#trophies)
   and a picture for the group chat.
+- **One phone is enough.** Without a room, one phone keeps score for the whole table. Put WhoChng on your
+  home screen and that works without internet too.
 
 ## How it's built
 
@@ -56,7 +59,7 @@ to zero**. There is nothing left to drift.
 | `apps/web` | React, Vite and Tailwind, mobile-first |
 | `apps/server` | Cloudflare Workers + Durable Objects, one per room, over WebSockets |
 | Tests | Vitest, plus property-based tests with fast-check that play random sessions; the server's tests run inside Cloudflare's own runtime. Playwright plays whole games on up to four phones at once, including lost signal and scanning the QR codes |
-| CI | GitHub Actions: type check, tests, browser tests and build on every push |
+| CI | GitHub Actions: type check, tests, browser tests and build on every push. What passes moves on to the `live` branch, and Cloudflare publishes that |
 
 ```mermaid
 flowchart LR
