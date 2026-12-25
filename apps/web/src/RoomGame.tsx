@@ -8,6 +8,11 @@ import { useRoom } from './lib/useRoom';
 import { Lobby } from './screens/Lobby';
 import { TextButton } from './ui';
 
+/** How long to wait for the room to hear that someone's leaving. */
+const LEAVE_LIMIT = 3_000;
+const after = (ms: number) => new Promise<string>((resolve) => setTimeout(() => resolve('No answer'), ms));
+const leftMessage = (code: string) => `You left room ${code}`;
+
 /** A game in a room: connects this phone, then shows the lobby or the game. */
 export function RoomGame({
   code,
@@ -15,6 +20,7 @@ export function RoomGame({
   navigate,
   onToast,
   onLost,
+  onLeft,
 }: {
   code: string;
   view: GameView;
@@ -22,6 +28,8 @@ export function RoomGame({
   onToast: (message: string) => void;
   /** The seat is no longer valid: removed by the host, or the room expired. */
   onLost: (message: string) => void;
+  /** Left by choice. They may still have a seat to come back to. */
+  onLeft: (message: string) => void;
 }) {
   const [seat] = useState(() => savedSeat(code)!);
   const { state, connection } = useRoom(seat, onToast);
@@ -29,18 +37,28 @@ export function RoomGame({
   const me = seat.playerId;
   const base = `r/${code}/`;
 
-  const lost = useRef(onLost);
+  const exits = useRef({ onLost, onLeft });
   useEffect(() => {
-    lost.current = onLost;
+    exits.current = { onLost, onLeft };
   });
+  const leaving = useRef(false);
   useEffect(() => {
-    if (status === 'removed') lost.current(`You're no longer in room ${code}`);
-    if (status === 'gone') lost.current(`Room ${code} has expired`);
+    if (status === 'removed')
+      exits.current.onLost(leaving.current ? leftMessage(code) : `You're no longer in room ${code}`);
+    if (status === 'gone') exits.current.onLost(`Room ${code} has expired`);
   }, [status, code]);
 
   const game = useMemo<(Game & { room: RoomInfo }) | null>(() => {
     if (!room || !connection) return null;
     const { act, setPayNow } = connection;
+    const leave = async () => {
+      leaving.current = true;
+      const problem = await Promise.race([act({ type: 'leave', playerId: me }), after(LEAVE_LIMIT)]);
+      // No longer in the room at all: that's dealt with above.
+      if (connection.getState().status === 'removed') return;
+      // Nobody is kept in a room by a bad connection.
+      exits.current.onLeft(problem ? 'You left, but the table may not know: no connection' : leftMessage(code));
+    };
     return {
       session: room.session,
       access: accessFor(room, me),
@@ -48,9 +66,9 @@ export function RoomGame({
       payNow: { numbers: payNow, save: (_me, mobile) => setPayNow(mobile) },
       // Players are added by joining, never from another phone.
       dispatch: (action) => (action.type === 'addPlayer' ? Promise.resolve('Ask them to join') : act(action)),
-      room: { code: room.code, hostId: room.hostId, phase: room.phase, online, act },
+      room: { code: room.code, hostId: room.hostId, phase: room.phase, online, act, leave },
     };
-  }, [room, online, payNow, me, connection]);
+  }, [room, online, payNow, me, connection, code]);
 
   if (!game) {
     return (

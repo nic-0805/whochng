@@ -41,6 +41,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     weight: 1,
     arbitrary: fc.record({ type: fc.constant('setSittingOut' as const), playerId: player, sittingOut: fc.boolean() }),
   },
+  { weight: 1, arbitrary: fc.record({ type: fc.constant('leave' as const), playerId: player }) },
   { weight: 1, arbitrary: fc.constant<Step>({ type: 'passBank' }) },
   {
     weight: 1,
@@ -99,6 +100,18 @@ describe('whatever happens at the table', () => {
           if (s.open.entries.length > 0) expect(waitingFor(s).length).toBeGreaterThan(0);
           expect(s.rounds.every((r) => r.round.entries.length > 0)).toBe(true);
           expect(s.rounds.map((r) => r.id)).not.toContain(s.open.id);
+        });
+      }),
+    );
+  });
+
+  it('between rounds, the bank is never with someone who left while others still play', () => {
+    fc.assert(
+      fc.property(steps, (all) => {
+        night(all, (s) => {
+          const banker = s.players.find((p) => p.id === s.bankerId);
+          if (s.open.entries.length > 0 || s.players.every((p) => p.sittingOut)) return;
+          expect(banker).toMatchObject({ sittingOut: false });
         });
       }),
     );

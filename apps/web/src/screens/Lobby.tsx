@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { canRemove, rulesAccess, type Player } from '@whochng/core';
+import { rulesAccess, type Player } from '@whochng/core';
 import { CharacterArt, characterFor } from '../characters';
+import { LeaveRoom } from '../LeaveRoom';
 import { QrCode } from '../QrCode';
 import { SeatForm } from '../SeatForm';
 import type { Game, RoomInfo } from '../lib/game';
@@ -38,7 +39,9 @@ export function Lobby({
 
   return (
     <Screen className="pb-28">
-      <ScreenHeader title={waiting ? 'Waiting room' : 'Players & rules'} onBack={onBack} />
+      <ScreenHeader title={waiting ? 'Waiting room' : 'Players & rules'} onBack={onBack}>
+        <LeaveRoom game={game} room={room} />
+      </ScreenHeader>
 
       <div className="grid grid-cols-1 gap-4">
         <InviteCard code={room.code} onToast={onToast} />
@@ -172,7 +175,7 @@ function InviteCard({ code, onToast }: { code: string; onToast: (message: string
       />
       <div className="min-w-0 flex-1">
         <p className="font-bold">Room code</p>
-        <p className="font-display text-5xl leading-none tracking-wide">{code}</p>
+        <p className="font-display text-5xl leading-none tracking-wide max-[359px]:text-4xl">{code}</p>
         <Button small className="mt-2.5 mb-1" onClick={share}>
           Share invite
         </Button>
@@ -233,15 +236,15 @@ function PlayerSheet({
                 Make {player.name} the host
               </Button>
             )}
-            {canRemove(access, player.id) &&
+            {access.isHost &&
+              !isMe &&
               (hasPlayed ? (
                 <p className="text-center text-sm text-ink-soft">
-                  {isMe ? "You've" : `${player.name} has`} played a round, so {isMe ? 'you' : 'they'} can't leave the
-                  ledger. Sit out from the table instead.
+                  {player.name} has played a round, so they can't leave the ledger. They can sit out instead.
                 </p>
               ) : (
                 <Button variant="quiet" small block onClick={() => setConfirming(player)}>
-                  {isMe ? 'Leave this room' : `Remove ${player.name}`}
+                  Remove {player.name}
                 </Button>
               ))}
           </div>
@@ -249,9 +252,9 @@ function PlayerSheet({
       </Sheet>
       <ConfirmSheet
         open={confirming !== null}
-        title={isMe ? 'Leave this room?' : `Remove ${confirming?.name}?`}
-        body={isMe ? 'You can join again with the code.' : 'They can join again with the code.'}
-        confirmLabel={isMe ? 'Leave' : 'Remove'}
+        title={`Remove ${confirming?.name}?`}
+        body="They can join again with the code."
+        confirmLabel="Remove"
         danger
         onConfirm={() => confirming && void run({ type: 'removePlayer', id: confirming.id })}
         onClose={() => {

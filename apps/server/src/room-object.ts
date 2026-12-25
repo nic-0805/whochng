@@ -17,6 +17,7 @@ import {
   applyRoomAction,
   createRoom,
   describeChange,
+  findPlayer,
   joinRoom,
   normalizeMobile,
   sessionBalances,
@@ -178,14 +179,15 @@ export class RoomObject extends DurableObject<Env> {
     if (after === before) return;
 
     this.saveRoom(after);
-    if (action.type === 'removePlayer') this.savePayNow(action.id, null);
+    const gone = before.session.players.find((p) => !findPlayer(after.session, p.id))?.id;
+    if (gone) this.savePayNow(gone, null);
     this.touch();
     this.broadcast(describeChange(before, after, action, actorId), actorId);
 
-    if (action.type === 'removePlayer') {
-      this.saveSeats(Object.fromEntries(Object.entries(this.seats).filter(([, id]) => id !== action.id)));
+    if (gone) {
+      this.saveSeats(Object.fromEntries(Object.entries(this.seats).filter(([, id]) => id !== gone)));
       for (const socket of this.ctx.getWebSockets()) {
-        if (infoOf(socket)?.playerId === action.id) socket.close(CLOSE_NOT_IN_ROOM, 'No longer in this room');
+        if (infoOf(socket)?.playerId === gone) socket.close(CLOSE_NOT_IN_ROOM, 'No longer in this room');
       }
     }
   }

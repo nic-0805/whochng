@@ -10,6 +10,8 @@ export interface RoomInfo {
   phase: RoomPhase;
   online: PlayerId[];
   act: (action: RoomAction) => Promise<string | null>;
+  /** Tell the table, and go home. */
+  leave: () => Promise<void>;
 }
 
 export interface PayNow {

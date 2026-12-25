@@ -80,6 +80,8 @@ export type SessionAction =
   | { type: 'addPlayer'; id: PlayerId; name: string; mascot: string; bet?: Cents }
   | { type: 'updatePlayer'; id: PlayerId; name?: string; mascot?: string }
   | { type: 'removePlayer'; id: PlayerId }
+  /** Go, at any moment. Never refused, and never leaves the others stuck. */
+  | { type: 'leave'; playerId: PlayerId }
   | { type: 'setBet'; playerId: PlayerId; bet: Cents }
   | { type: 'setSittingOut'; playerId: PlayerId; sittingOut: boolean }
   | { type: 'setRules'; rules: HouseRules }
@@ -124,6 +126,10 @@ export function createSession(
 }
 
 export function applyAction(session: Session, action: SessionAction, now: number): Session {
+  return replaceAbsentBanker(change(session, action, now));
+}
+
+function change(session: Session, action: SessionAction, now: number): Session {
   switch (action.type) {
     case 'addPlayer': {
       if (session.players.length >= MAX_PLAYERS) fail(`A table can have at most ${MAX_PLAYERS} players`);
@@ -165,6 +171,21 @@ export function applyAction(session: Session, action: SessionAction, now: number
       const players = session.players.filter((p) => p.id !== player.id);
       if (session.bankerId !== player.id) return { ...session, players };
       return giveBank({ ...session, players }, nextInSeat(session.players, player.id) ?? null);
+    }
+
+    case 'leave': {
+      const player = requirePlayer(session, action.playerId);
+      const { open, bankerId } = session;
+      const inThisRound = isMidRound(session) && playedIn({ bankerId: bankerId!, entries: open.entries }, player.id);
+      if (inThisRound || session.rounds.some((r) => playedIn(r.round, player.id))) {
+        // Their results are part of everyone's totals, so they keep their seat and can come back to it.
+        if (player.sittingOut) return session;
+        return closeIfComplete(replacePlayer(session, { ...player, sittingOut: true }), now);
+      }
+      if (!isMidRound(session)) return change(session, { type: 'removePlayer', id: player.id }, now);
+      const joinedLate = open.joinedLate.filter((id) => id !== player.id);
+      const players = session.players.filter((p) => p.id !== player.id);
+      return closeIfComplete({ ...session, players, open: { ...open, joinedLate } }, now);
     }
 
     case 'setBet': {
@@ -314,6 +335,13 @@ export function findPlayer(session: Session, id: PlayerId): Player | undefined {
   return session.players.find((p) => p.id === id);
 }
 
+/** Who the bank goes to if the banker leaves, or null if there's nobody still playing to take it. */
+export function nextBanker(session: Session): Player | null {
+  const id = session.bankerId && nextInSeat(session.players, session.bankerId);
+  const next = id ? findPlayer(session, id) : undefined;
+  return next && !next.sittingOut ? next : null;
+}
+
 /** Who gets the bank next: seating order, skipping anyone sitting out. */
 export function nextInSeat(players: Player[], currentId: PlayerId): PlayerId | undefined {
   const index = players.findIndex((p) => p.id === currentId);
@@ -402,7 +430,15 @@ function closeIfComplete(session: Session, now: number): Session {
   };
   const every = next.settings.autoRotateEvery;
   const due = every !== null && next.rounds.length - next.bankerSinceRound >= every;
-  return due && next.players.length >= 2 ? applyAction(next, { type: 'passBank' }, now) : next;
+  return due && nextBanker(next) ? change(next, { type: 'passBank' }, now) : next;
+}
+
+/** A banker who left keeps the bank until the round is over. Then it goes to someone who's still playing. */
+function replaceAbsentBanker(session: Session): Session {
+  const banker = session.bankerId ? findPlayer(session, session.bankerId) : undefined;
+  if (!banker?.sittingOut || isMidRound(session)) return session;
+  const next = nextBanker(session);
+  return next ? giveBank(session, next.id) : session;
 }
 
 /** The banker stays whoever it was when the round was played. */

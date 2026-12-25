@@ -1,5 +1,6 @@
 import type { Navigate } from './App';
 import { characterFor } from './characters';
+import { LeaveRoom } from './LeaveRoom';
 import type { Game } from './lib/game';
 import { usePageColor } from './lib/usePageColor';
 import { useRoundToast } from './lib/useRoundToast';
@@ -54,13 +55,16 @@ function Tabs({ game, tab, base, navigate, onToast, onEndGame }: Props & { tab: 
         >
           WhoChng?
         </button>
-        <button
-          type="button"
-          onClick={() => navigate(`${base}players`)}
-          className="inked blob-sm min-h-9 shrink-0 bg-cream px-3 font-bold"
-        >
-          {room ? `Room ${room.code}` : 'Players & rules'}
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => navigate(`${base}players`)}
+            className="inked blob-sm min-h-9 shrink-0 bg-cream px-3 font-bold"
+          >
+            {room ? `Room ${room.code}` : 'Players & rules'}
+          </button>
+          {room && <LeaveRoom game={game} room={room} />}
+        </div>
       </header>
 
       {tab === 'table' && <Table game={game} onError={onToast} />}

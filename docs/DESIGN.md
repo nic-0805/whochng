@@ -135,10 +135,14 @@ People who join or come back halfway through a round aren't waited for; they're 
 - **Lifetime:** rooms expire 24h after last activity. Export the summary before then.
 - **Sitting out:** skip rounds without leaving. Someone who has played can't be removed, because
   that would leave a hole in the ledger.
+- **Leaving:** a small door in the corner of every page but the awards, and one question to confirm. It's never
+  refused, and nobody gets stuck. If you never played, your seat is gone. If you did, you sit out, your
+  total stays, and you can come back. A banker's bank goes to the next player, after the round if one is
+  being played. Without a connection you still get out, and you're told the table may not know.
 
 | Can… | Player | Banker | Host |
 |---|:-:|:-:|:-:|
-| Tap own result; change own bet, name, character; sit out; flag a round | ✓ | ✓ | ✓ |
+| Tap own result; change own bet, name, character; sit out; flag a round; leave | ✓ | ✓ | ✓ |
 | Change own result in the last round | ✓ | ✓ | ✓ |
 | Enter anyone's result, pass the bank, set min/max bet | | ✓ | ✓ |
 | Fix or delete any past round | only rounds they banked | ✓ | ✓ |

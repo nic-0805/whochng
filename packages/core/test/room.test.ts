@@ -239,6 +239,67 @@ describe('sitting out', () => {
   });
 });
 
+describe('leaving', () => {
+  const leave = (room: Room, id: string, isOnline: (id: string) => boolean = everyone) =>
+    act(room, id, { type: 'leave', playerId: id }, isOnline);
+  const player = (room: Room, id: string) => room.session.players.find((p) => p.id === id);
+
+  it('gives up the seat if they never played, even halfway through a round', () => {
+    expect(player(leave(started(), 'jh'), 'jh')).toBeUndefined();
+    const room = leave(midRound(), 'marcus');
+    expect(player(room, 'marcus')).toBeUndefined();
+    // It was only waiting for Marcus.
+    expect(room.session.rounds).toHaveLength(1);
+  });
+
+  it('hands over the room if the host never played', () => {
+    const room = leave(newRoom(), 'wei', (id) => id !== 'jh');
+    expect(room).toMatchObject({ hostId: 'marcus', session: { bankerId: 'jh' } });
+  });
+
+  it('keeps the seat and the total of someone who played, without waiting for them', () => {
+    const before = played();
+    const room = leave(before, 'jh');
+    expect(player(room, 'jh')).toMatchObject({ sittingOut: true });
+    expect(sessionBalances(room.session)).toEqual(sessionBalances(before.session));
+    expect(act(room, 'marcus', tap('2', 'marcus', 'won')).session.rounds).toHaveLength(2);
+  });
+
+  it('keeps a result they already tapped in this round', () => {
+    const room = act(leave(midRound(), 'jh'), 'marcus', tap('1', 'marcus', 'lost'));
+    expect(room.session.rounds[0]!.round.entries).toHaveLength(2);
+  });
+
+  it('passes the bank on: straight away between rounds, or else when the round is over', () => {
+    expect(leave(played(), 'wei')).toMatchObject({ hostId: 'wei', session: { bankerId: 'jh' } });
+
+    let room = leave(midRound(), 'wei');
+    expect(room.session.bankerId).toBe('wei');
+    room = act(room, 'marcus', tap('1', 'marcus', 'lost'));
+    expect(room.session.rounds[0]!.round.bankerId).toBe('wei');
+    expect(room.session.bankerId).toBe('jh');
+    expect(player(room, 'wei')).toMatchObject({ sittingOut: true });
+  });
+
+  it('lets the banker keep the bank if they are back before the round is over', () => {
+    let room = act(leave(midRound(), 'wei'), 'wei', { type: 'setSittingOut', playerId: 'wei', sittingOut: false });
+    room = act(room, 'marcus', tap('1', 'marcus', 'lost'));
+    expect(room.session.bankerId).toBe('wei');
+  });
+
+  it('gives the bank to the first person back after everyone left', () => {
+    let room = played();
+    for (const id of ['jh', 'marcus', 'wei']) room = leave(room, id);
+    expect(room.session.players.every((p) => p.sittingOut)).toBe(true);
+    room = act(room, 'marcus', { type: 'setSittingOut', playerId: 'marcus', sittingOut: false });
+    expect(room.session.bankerId).toBe('marcus');
+  });
+
+  it('nobody can do it for someone else', () => {
+    expect(() => act(started(), 'wei', { type: 'leave', playerId: 'jh' })).toThrow('only leave for yourself');
+  });
+});
+
 describe('describeChange', () => {
   const say = (room: Room, actorId: string, action: RoomAction) =>
     describeChange(room, act(room, actorId, action), action, actorId);
@@ -249,6 +310,12 @@ describe('describeChange', () => {
     expect(say(played(), 'marcus', { type: 'flagRound', id: '1', playerId: 'marcus', flagged: true })).toBe(
       'Marcus flagged round 1',
     );
+  });
+
+  it('says who left, and who has the bank now', () => {
+    expect(say(played(), 'marcus', { type: 'leave', playerId: 'marcus' })).toBe('Marcus left');
+    expect(say(played(), 'wei', { type: 'leave', playerId: 'wei' })).toBe('Wei left. Jia Hui has the bank');
+    expect(say(newRoom(), 'wei', { type: 'leave', playerId: 'wei' })).toBe('Wei left');
   });
 
   it('announces bet changes, so nobody raises in secret', () => {
@@ -283,6 +350,7 @@ describe('whatever anyone tries', () => {
     fc.record({ type: fc.constant('setHost' as const), playerId: ids }),
     fc.record({ type: fc.constant('removePlayer' as const), id: ids }),
     fc.record({ type: fc.constant('setSittingOut' as const), playerId: ids, sittingOut: fc.boolean() }),
+    fc.record({ type: fc.constant('leave' as const), playerId: ids }),
   );
 
   it('the room stays consistent', () => {
@@ -294,6 +362,10 @@ describe('whatever anyone tries', () => {
             room = act(room, actor, action, () => online);
           } catch (error) {
             expect((error as Error).name).toBe('SessionError');
+            // Anyone in the room can always leave it.
+            if (action.type === 'leave' && action.playerId === actor) {
+              expect(room.session.players.map((p) => p.id)).not.toContain(actor);
+            }
           }
           const seated = room.session.players.map((p) => p.id);
           expect(sumBalances(sessionBalances(room.session))).toBe(0);

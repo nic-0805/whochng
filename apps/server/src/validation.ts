@@ -39,6 +39,7 @@ const action = z.discriminatedUnion('type', [
   z.object({ type: z.enum(['setHost', 'setBanker']), playerId: id }),
   z.object({ type: z.literal('updatePlayer'), id, name: name.exactOptional(), mascot: mascot.exactOptional() }),
   z.object({ type: z.literal('removePlayer'), id }),
+  z.object({ type: z.literal('leave'), playerId: id }),
   z.object({ type: z.literal('setBet'), playerId: id, bet: cents }),
   z.object({ type: z.literal('setSittingOut'), playerId: id, sittingOut: z.boolean() }),
   z.object({ type: z.literal('setRules'), rules }),

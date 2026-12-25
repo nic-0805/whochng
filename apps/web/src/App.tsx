@@ -107,6 +107,10 @@ export function App() {
             setToast(message);
             navigate('', { replace: true });
           }}
+          onLeft={(message) => {
+            setToast(message);
+            navigate('', { replace: true });
+          }}
         />
       );
     }

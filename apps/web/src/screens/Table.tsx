@@ -196,9 +196,7 @@ function PlayerTable({
       />
 
       {me.sittingOut ? (
-        <Button block onClick={() => actions.run({ type: 'setSittingOut', playerId: me.id, sittingOut: false })}>
-          I'm back in
-        </Button>
+        <BackIn player={me} actions={actions} />
       ) : entry ? (
         <div className="inked blob bg-cream px-4 py-3 text-center">
           <p className="font-display text-4xl leading-none">{resultLabel(entry)}</p>
@@ -239,6 +237,14 @@ function PlayerTable({
   );
 }
 
+function BackIn({ player, actions }: { player: Player; actions: Actions }) {
+  return (
+    <Button block onClick={() => actions.run({ type: 'setSittingOut', playerId: player.id, sittingOut: false })}>
+      I'm back in
+    </Button>
+  );
+}
+
 /** The banker has nothing to tap: their result is everyone else's, the other way round. */
 function BankerTable({ game, banker, disabled, actions, speech }: TableParts & { banker: Player }) {
   const { session } = game;
@@ -246,7 +252,12 @@ function BankerTable({ game, banker, disabled, actions, speech }: TableParts & {
   return (
     <div className="flex flex-1 flex-col gap-4">
       <BankerHead session={session} banker={banker} speech={speech} mine />
-      <EveryoneButton game={game} onClick={actions.openEveryone} />
+      {/* Left in the middle of a round, and came back before the bank moved on. */}
+      {banker.sittingOut ? (
+        <BackIn player={banker} actions={actions} />
+      ) : (
+        <EveryoneButton game={game} onClick={actions.openEveryone} />
+      )}
       <ul className="grid grid-cols-3 gap-2.5">
         {others.map((p) => (
           <Tile key={p.id} game={game} player={p} disabled={disabled} actions={actions} />

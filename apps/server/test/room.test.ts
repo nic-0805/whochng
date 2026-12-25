@@ -232,6 +232,31 @@ describe('playing together', () => {
   });
 });
 
+describe('leaving', () => {
+  it('without having played gives up the seat, and the phone number with it', async () => {
+    const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    await jiaHuiPhone.setPayNow('91234567');
+    jiaHuiPhone.send({ type: 'action', requestId: 'bye', action: { type: 'leave', playerId: jiaHui.playerId } });
+    await vi.waitFor(() => expect(jiaHuiPhone.closed).toBe(CLOSE_NOT_IN_ROOM));
+    await vi.waitFor(() => expect(weiPhone.latest!.room.session.players).toHaveLength(1));
+    const stored = await runInDurableObject(env.ROOMS.get(env.ROOMS.idFromName(jiaHui.code)), (_room, state) =>
+      JSON.stringify([...state.storage.kv.list()]),
+    );
+    expect(stored).not.toContain('91234567');
+    expect(stored).not.toContain(jiaHui.token);
+  });
+
+  it('after playing keeps the seat to come back to', async () => {
+    const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();
+    await jiaHuiPhone.act(tap(jiaHui.playerId, 'won'));
+    expect(await jiaHuiPhone.act({ type: 'leave', playerId: jiaHui.playerId })).toBeNull();
+    expect(jiaHuiPhone.closed).toBeNull();
+    await vi.waitFor(() => expect(weiPhone.latest!.notice).toBe('Jia Hui left'));
+    const back = await Phone.connect(jiaHui);
+    expect(back.latest!.room.session.players[1]).toMatchObject({ id: jiaHui.playerId, sittingOut: true });
+  });
+});
+
 describe('PayNow numbers', () => {
   it('reach only their owner and the people who owe them', async () => {
     const { jiaHui, weiPhone, jiaHuiPhone } = await startedGame();

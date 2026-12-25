@@ -5,7 +5,7 @@
  * acts for themselves, so every action is checked against who sent it:
  *
  *   host    created the room. Sets the rules, and backs up a banker whose phone died.
- *   player  taps their own result, sets their own bet, sits out, flags a wrong round.
+ *   player  taps their own result, sets their own bet, sits out, flags a wrong round, leaves.
  *   banker  can also tap for anyone who forgot, passes the bank, sets the bet limits.
  *
  * The server enforces this with `applyRoomAction`. The app uses the same `accessFor`
@@ -170,16 +170,12 @@ export function applyRoomAction(room: Room, action: RoomAction, context: ActionC
 
     case 'removePlayer': {
       allow(canRemove(access, action.id), 'Only the host can remove other players');
-      const next = run(action);
-      const { players } = next.session;
-      const hostGone = room.hostId === action.id;
-      const newHost = players.find((p) => context.isOnline(p.id)) ?? players[0];
-      return {
-        ...next,
-        hostId: hostGone ? (newHost?.id ?? null) : room.hostId,
-        phase: players.length < 2 ? 'lobby' : room.phase,
-      };
+      return afterGoing(run(action), context);
     }
+
+    case 'leave':
+      allow(canActFor(access, action.playerId), 'You can only leave for yourself');
+      return afterGoing(run(action), context);
 
     case 'setBet':
       allow(canActFor(access, action.playerId), 'You can only change your own bet');
@@ -243,6 +239,13 @@ export function applyRoomAction(room: Room, action: RoomAction, context: ActionC
   }
 }
 
+/** If it was the host whose seat is gone, someone else is the host now. */
+function afterGoing(room: Room, { isOnline }: ActionContext): Room {
+  const { players } = room.session;
+  const host = players.find((p) => p.id === room.hostId) ?? players.find((p) => isOnline(p.id)) ?? players[0];
+  return { ...room, hostId: host?.id ?? null, phase: players.length < 2 ? 'lobby' : room.phase };
+}
+
 /** What to tell everyone else about a change, or null if it isn't worth interrupting them. */
 export function describeChange(before: Room, after: Room, action: RoomAction, actorId: PlayerId): string | null {
   const name = (id: PlayerId | null) =>
@@ -261,6 +264,11 @@ export function describeChange(before: Room, after: Room, action: RoomAction, ac
       return before.session.bankerId === after.session.bankerId ? null : `${name(after.session.bankerId)} has the bank`;
     case 'removePlayer':
       return action.id === actorId ? `${actor} left` : `${actor} removed ${name(action.id)}`;
+    case 'leave': {
+      const { bankerId } = after.session;
+      const bankMoved = after.phase === 'playing' && bankerId !== before.session.bankerId;
+      return bankMoved ? `${actor} left. ${name(bankerId)} has the bank` : `${actor} left`;
+    }
     case 'setRules':
     case 'setSettings':
       return `${actor} changed the house rules`;

@@ -374,7 +374,16 @@ export function Screen({ className, children }: { className?: string; children: 
   );
 }
 
-export function ScreenHeader({ title, onBack }: { title: string; onBack: () => void }) {
+export function ScreenHeader({
+  title,
+  onBack,
+  children,
+}: {
+  title: string;
+  onBack: () => void;
+  /** Something small for the other corner. */
+  children?: ReactNode;
+}) {
   return (
     <header className="mb-3 flex items-center gap-3">
       <button
@@ -387,7 +396,8 @@ export function ScreenHeader({ title, onBack }: { title: string; onBack: () => v
           <path d="M15 4 L7 12 L15 20" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      <h1 className="flex-1 font-display text-3xl leading-none">{title}</h1>
+      <h1 className="flex-1 font-display text-3xl leading-none max-[359px]:text-2xl">{title}</h1>
+      {children}
     </header>
   );
 }
