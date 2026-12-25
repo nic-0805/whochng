@@ -75,6 +75,16 @@ export class Phone {
     return this.page.getByRole('listitem').filter({ has: title });
   }
 
+  /** What this phone's own character is saying. */
+  get bubble(): Locator {
+    return this.page.getByRole('status').locator('p');
+  }
+
+  /** From now on every roll of the dice on this phone comes out the same: 0 to 1, where 0 always talks. */
+  async rolls(value: number): Promise<void> {
+    await this.page.evaluate((value) => void (Math.random = () => value), value);
+  }
+
   // --- Joining --------------------------------------------------------------
 
   /** Open a new room and return its code. */

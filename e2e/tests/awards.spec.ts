@@ -12,6 +12,7 @@ test('awards are given out one by one, the biggest winner last, and can be share
   await alice.sees('Award 1 of 2');
   await expect(alice.page.getByRole('heading', { name: 'Walking ATM' })).toBeVisible();
   await alice.sees('Down $4 after 1 round');
+  await alice.sees('Please take your cash.');
   await expect(alice.page.getByText("That's you!")).toBeHidden();
 
   await alice.tap('Next award');

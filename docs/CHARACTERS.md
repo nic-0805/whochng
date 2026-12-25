@@ -49,6 +49,20 @@ Everything only moves, turns, scales or fades, and habits run in a few coarse st
 Five big characters at once still run at 60 frames a second on a processor slowed down six times. For
 people who asked their phone for less motion, nothing moves at all.
 
+## What they say
+
+All the lines are in [`lines.ts`](../apps/web/src/characters/lines.ts): at least four for winning and four
+for losing for each character, some for special moments that anyone can say, and one for each award. When
+they speak is in [`speech.ts`](../apps/web/src/lib/speech.ts).
+
+- You only hear your own character. On a shared phone, only the banker's.
+- A line doesn't come back until the others in its list have had a turn.
+- The banker speaks when the round is over, not after every tap. Fixing an old round is never a joke.
+- Where there's no room for a bubble, like on the smallest phones, they keep quiet.
+
+To add a line, add it to the list. `pnpm test` checks that it's at most 48 letters (32 for awards), has no
+emojis, and isn't already someone else's.
+
 ## Trophies
 
 Each of the eighteen end-of-night awards has a trophy, drawn the same way in
@@ -63,7 +77,8 @@ which award is in [DESIGN.md](./DESIGN.md#7-end-of-night-awards).
 1. Add a function to `ART` in `art.ts`, with all three moods and at least one `move(…)` in each.
 2. Add its name, line, colour and where its face is to `CHARACTERS` in
    [`index.tsx`](../apps/web/src/characters/index.tsx).
-3. Run `pnpm test`: it checks that every character has different drawings for each mood, something that
+3. Give them something to say in `lines.ts`.
+4. Run `pnpm test`: it checks that every character has different drawings for each mood, something that
    moves, and a colour of their own.
 
 Never rename an `id`: rooms and saved games remember people by it. Somebody whose character no longer

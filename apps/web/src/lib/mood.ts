@@ -24,8 +24,8 @@ function feeling(roundId: string | undefined, amount: number | undefined): Feeli
   return { mood, moment: roundId === undefined || amount === undefined ? '' : `${roundId} ${mood}` };
 }
 
-/** undefined if they weren't in it. */
-function resultIn(round: Round, playerId: PlayerId): number | undefined {
+/** What someone made in a round, or undefined if they weren't in it. */
+export function resultIn(round: Round, playerId: PlayerId): number | undefined {
   if (round.bankerId === playerId) return bankerAmount(round);
   const entry = round.entries.find((e) => e.playerId === playerId);
   return entry && entryAmount(entry);

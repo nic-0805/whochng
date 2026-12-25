@@ -14,7 +14,7 @@ pays whom, with a PayNow QR for each payment.
 
 > Work in progress, for Chinese New Year 2027.
 > **Playable from start to finish:** rooms, live results, PayNow QRs and the end-of-night awards all
-> work, and so does one-phone mode. Speech bubbles and sounds are next.
+> work, and so does one-phone mode. Sounds are next.
 
 ## Why
 

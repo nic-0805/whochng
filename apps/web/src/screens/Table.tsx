@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import {
   betIsFixed,
   canRunRounds,
@@ -20,7 +20,8 @@ import { BetChip, BetSheet, ResultPad, resultLabel, useJustFinished } from '../g
 import { CharacterArt, LiveCharacter, characterFor, useReaction } from '../characters';
 import type { Game } from '../lib/game';
 import { feelingOf } from '../lib/mood';
-import { Avatar, BigTotal, Button, Money, Sheet, Tag, TextButton, cx } from '../ui';
+import { useSpeech } from '../lib/speech';
+import { Avatar, BigTotal, Bubble, Button, Money, Sheet, Tag, TextButton, cx } from '../ui';
 
 interface Actions {
   run: (action: SessionAction) => void;
@@ -42,6 +43,8 @@ export function Table({ game, onError }: { game: Game; onError: (message: string
   const banker = session.players.find((p) => p.id === session.bankerId);
   const betting = session.players.find((p) => p.id === betFor) ?? null;
   const waiting = waitingFor(session);
+  // Your own character talks to you. On a shared phone it's the banker's.
+  const speech = useSpeech(session, access.meId ?? session.bankerId);
 
   const run = async (action: SessionAction) => {
     const problem = await game.dispatch(action);
@@ -54,7 +57,7 @@ export function Table({ game, onError }: { game: Game; onError: (message: string
     openEveryone: () => setEveryoneRound(session.open.id),
   };
 
-  const parts = { game, disabled: justFinished, actions };
+  const parts = { game, disabled: justFinished, actions, speech };
   return (
     <>
       {!me ? (
@@ -130,8 +133,20 @@ interface Parts {
   actions: Actions;
 }
 
+interface TableParts extends Parts {
+  /** What the big character is saying. */
+  speech: string | null;
+}
+
 /** Your own phone, when you're playing against the banker. */
-function PlayerTable({ game, me, disabled, actions, onHelp }: Parts & { me: Player; onHelp: (() => void) | null }) {
+function PlayerTable({
+  game,
+  me,
+  disabled,
+  actions,
+  speech,
+  onHelp,
+}: TableParts & { me: Player; onHelp: (() => void) | null }) {
   const { session } = game;
   const { open } = session;
   const banker = session.players.find((p) => p.id === session.bankerId);
@@ -154,6 +169,7 @@ function PlayerTable({ game, me, disabled, actions, onHelp }: Parts & { me: Play
       <Hero
         session={session}
         player={me}
+        speech={speech}
         left={
           last && lastEntry && !entry && !me.sittingOut ? (
             <p className="blob-sm w-26 bg-cream/85 px-2 py-1 text-sm leading-tight">
@@ -224,12 +240,12 @@ function PlayerTable({ game, me, disabled, actions, onHelp }: Parts & { me: Play
 }
 
 /** The banker has nothing to tap: their result is everyone else's, the other way round. */
-function BankerTable({ game, banker, disabled, actions }: Parts & { banker: Player }) {
+function BankerTable({ game, banker, disabled, actions, speech }: TableParts & { banker: Player }) {
   const { session } = game;
   const others = session.players.filter((p) => p.id !== banker.id);
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <BankerHead session={session} banker={banker} mine />
+      <BankerHead session={session} banker={banker} speech={speech} mine />
       <EveryoneButton game={game} onClick={actions.openEveryone} />
       <ul className="grid grid-cols-3 gap-2.5">
         {others.map((p) => (
@@ -242,12 +258,12 @@ function BankerTable({ game, banker, disabled, actions }: Parts & { banker: Play
 }
 
 /** One phone for the whole table: every player has their own pair of buttons. */
-function SharedTable({ game, disabled, actions }: Parts) {
+function SharedTable({ game, disabled, actions, speech }: TableParts) {
   const { session } = game;
   const banker = session.players.find((p) => p.id === session.bankerId);
   return (
     <div className="flex flex-col gap-3">
-      {banker && <BankerHead session={session} banker={banker} />}
+      {banker && <BankerHead session={session} banker={banker} speech={speech} />}
       <EveryoneButton game={game} onClick={actions.openEveryone} />
       <ul className="mt-1 grid grid-cols-1 gap-3">
         {session.players
@@ -268,7 +284,17 @@ function progress(session: Session): string | null {
 }
 
 /** The banker next to their total, so there's room for everyone else underneath. */
-function BankerHead({ session, banker, mine = false }: { session: Session; banker: Player; mine?: boolean }) {
+function BankerHead({
+  session,
+  banker,
+  speech,
+  mine = false,
+}: {
+  session: Session;
+  banker: Player;
+  speech: string | null;
+  mine?: boolean;
+}) {
   const { mood, moment } = feelingOf(session, banker.id);
   return (
     <div className="flex items-end gap-4">
@@ -282,12 +308,18 @@ function BankerHead({ session, banker, mine = false }: { session: Session; banke
         <div role="group" aria-label={mine ? 'Your total' : `${banker.name}'s total`} className="rotate-[-2deg]">
           <BigTotal cents={sessionBalances(session).get(banker.id) ?? 0} max={4.75} />
         </div>
-        <p className="mt-2 truncate font-display text-[min(1.5rem,12cqw)] leading-tight">
-          {mine ? "You're the banker" : banker.name}
-        </p>
-        <p className="leading-tight font-bold">
-          {progress(session) ?? (mine ? 'Yours adds up by itself.' : 'Banker. Adds up by itself.')}
-        </p>
+        <div className="relative mt-2">
+          {/* These make way for what the banker is saying. The total never does. */}
+          <div className={cx('transition-opacity', speech && 'opacity-0')}>
+            <p className="truncate font-display text-[min(1.5rem,12cqw)] leading-tight">
+              {mine ? "You're the banker" : banker.name}
+            </p>
+            <p className="leading-tight font-bold">
+              {progress(session) ?? (mine ? 'Yours adds up by itself.' : 'Banker. Adds up by itself.')}
+            </p>
+          </div>
+          <Bubble line={speech} tail="left" className="absolute inset-0 flex max-w-60 items-center" />
+        </div>
       </div>
     </div>
   );
@@ -297,11 +329,13 @@ function BankerHead({ session, banker, mine = false }: { session: Session; banke
 function Hero({
   session,
   player,
+  speech,
   left,
   right,
 }: {
   session: Session;
   player: Player;
+  speech: string | null;
   left: ReactNode;
   right: ReactNode;
 }) {
@@ -315,14 +349,34 @@ function Hero({
       </div>
       {/* As big as the space that's left, so the buttons below never need scrolling. */}
       <div className="relative max-h-76 min-h-22 w-full flex-1 short:min-h-18">
-        <LiveCharacter
-          mascot={player.mascot}
-          pose={pose}
-          moment={moment}
-          className={cx('absolute inset-0 size-full', !left && 'max-[359px]:w-2/3')}
-        />
-        <div className="absolute bottom-3 left-0">{left}</div>
+        {/* They step aside for what they're saying. */}
+        <div
+          className={cx('absolute inset-0 transition-transform min-[360px]:translate-x-(--aside)')}
+          style={{ '--aside': speech ? '10%' : '0%' } as CSSProperties}
+        >
+          <LiveCharacter
+            mascot={player.mascot}
+            pose={pose}
+            moment={moment}
+            className={cx('size-full', !left && 'max-[359px]:w-2/3')}
+          />
+        </div>
+        <div className="absolute bottom-1.5 left-0">{left}</div>
         <div className="absolute right-0 bottom-3 rotate-3">{right}</div>
+        {/*
+         * It may cover how the last round went, but not the button under that. If it doesn't fit, they
+         * keep quiet. A layer of its own, because a flex item is measured before it has its final height.
+         */}
+        <div className="pointer-events-none absolute inset-0 z-1 [container-type:size]">
+          <Bubble
+            line={speech}
+            tail="downRight"
+            className={cx(
+              'mt-1.5 w-[min(9.75rem,43%)] max-[359px]:hidden',
+              left !== null && '[@container(max-height:111px)]:hidden',
+            )}
+          />
+        </div>
       </div>
     </div>
   );

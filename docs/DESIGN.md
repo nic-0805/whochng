@@ -234,7 +234,11 @@ fixed. It would tease the wrong person.
 - **Everyone moves.** Big characters have habits (waving, dripping, chewing), and everyone jumps for a win
   or goes splat for a loss, once per result. Light enough for an old phone, and off for people who ask
   theirs for less motion. See [CHARACTERS.md](./CHARACTERS.md#how-they-move).
-- Still to come: speech bubbles, sounds, and haptics where the phone supports it.
+- **They talk, but not much.** Your own character says one short line after about a third of your hands, and
+  always for the big moments: a 7x, every fourth loss in a row, getting the bank, or keeping the whole
+  table waiting. It's gone after three seconds, needs no tap, and never covers your total or a button.
+  Nobody jokes about money on the Settle up page. See [CHARACTERS.md](./CHARACTERS.md#what-they-say).
+- Still to come: sounds, and haptics where the phone supports it.
 - Footer note: *"WhoChng is a scorekeeper for friendly games. It does not handle money."*
 
 See [CHARACTERS.md](./CHARACTERS.md) for the characters and how they're drawn.
@@ -297,7 +301,7 @@ whochng/
 | M3 ✅ | Settlement | Fewest transfers, PayNow QR, share image |
 | M3.5 ✅ | One-tap results | Won / Lost per player replaces entering hands |
 | M3.8 ✅ | New look | Twelve characters, every screen redrawn |
-| M4 | Fun layer | Movement ✅, awards screen ✅, speech bubbles, sounds |
+| M4 | Fun layer | Movement ✅, awards screen ✅, speech bubbles ✅, sounds |
 | M5 | Ship | PWA, e2e tests, CI, README with GIFs, live URL |
 
 Building M1 before M2 means the UX can be tested with friends early, and it remains the offline fallback.

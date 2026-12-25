@@ -320,6 +320,46 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
   );
 }
 
+/** Which way the tail points: to whoever is talking. */
+const TAILS = {
+  downRight: 'top-[calc(100%-3.5px)] right-4',
+  downLeft: 'top-[calc(100%-3.5px)] left-4 -scale-x-100',
+  left: 'top-1/2 right-[calc(100%-5px)] -translate-y-1/2 rotate-90',
+} as const;
+
+/** A speech bubble. It lets taps through, and keeps its words while it shrinks away. */
+export function Bubble({
+  line,
+  tail,
+  className,
+}: {
+  line: string | null;
+  tail: keyof typeof TAILS;
+  className?: string;
+}) {
+  const [words, setWords] = useState(line);
+  if (line !== null && line !== words) setWords(line);
+  return (
+    <div role="status" className={cx('pointer-events-none', className)}>
+      {words !== null && (
+        <p
+          key={words}
+          className={cx(
+            'inked blob-sm relative w-fit bg-paper px-2 py-1 text-center text-[0.9rem] leading-[1.15] font-bold text-balance text-ink',
+            line === null ? 'invisible scale-50 opacity-0 transition-all duration-200' : 'animate-pop',
+          )}
+        >
+          {words}
+          <svg aria-hidden viewBox="0 0 20 15" className={cx('absolute w-5 overflow-visible', TAILS[tail])}>
+            <path d="M2 -1 L18 14 L15 -1z" className="fill-paper" />
+            <path d="M2 1.5 L18 14 L15 1.5" className="fill-none stroke-ink" strokeWidth="3.5" strokeLinejoin="round" />
+          </svg>
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** A piece of paper to put things on. */
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <section className={cx('inked blob min-w-0 bg-cream p-4', className)}>{children}</section>;

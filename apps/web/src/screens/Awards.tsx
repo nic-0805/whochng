@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { sessionAwards, type Award, type Player, type Session } from '@whochng/core';
 import { CharacterArt, LiveCharacter, characterFor } from '../characters';
+import { AWARD_LINES } from '../characters/lines';
 import { TROPHIES, Trophy } from '../characters/trophies';
 import type { Game } from '../lib/game';
 import { awardsImage, shareImage } from '../lib/images';
 import { useImage } from '../lib/useImage';
 import { usePageColor } from '../lib/usePageColor';
-import { Button, Card, Screen, Tag, TextButton, cx } from '../ui';
+import { Bubble, Button, Card, Screen, Tag, TextButton, cx } from '../ui';
 
 const STAGE = '#3a2154';
 
@@ -127,6 +128,12 @@ function Reveal({
           />
         </div>
         <Trophy award={award.id} live className="absolute right-0 bottom-1 w-[34%] max-w-36" />
+        <div
+          className="revealed absolute right-0 bottom-2 flex h-[min(94%,20rem)] w-[38%] items-start justify-end"
+          style={{ '--reveal': '2s' } as CSSProperties}
+        >
+          <Bubble line={AWARD_LINES[award.id]} tail="downLeft" />
+        </div>
       </div>
 
       <div className="relative mb-3">
